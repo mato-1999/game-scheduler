@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title>게임 스케줄러</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="themes.css">
+<header id="bar">
+  <strong id="heading">할 일</strong>
+  <span id="count" aria-live="polite"></span>
+  <button id="refresh" title="새로고침" aria-label="새로고침">↻</button>
+  <button id="pin" title="항상 위에 두기" aria-label="항상 위에 두기" aria-pressed="false">고정</button>
+  <button id="close" title="닫기 (트레이에 남아 있어요)" aria-label="닫기">✕</button>
+</header>
+<nav id="rail" aria-label="게임"></nav>
+<main id="main" tabindex="-1"></main>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="app.mjs"></script>
+</html>

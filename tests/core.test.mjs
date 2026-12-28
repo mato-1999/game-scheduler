@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { findLists, readCustom } from '../src/core/custom.mjs'
+import { loadPlayer, READ, signed } from '../src/core/hoyolab.mjs'
+import { arknightsItems, blueArchiveItems, customRequest, findPeriod, hoyoItems, lostArkSchedule, mapleItems, PRESETS, steamItems, vaultItems, warframeItems } from '../src/core/providers.mjs'
+import { build, remaining } from '../src/core/tasks.mjs'
+import { lastReset, nextReset, toTime } from '../src/core/time.mjs'
+
+const T = (s) => Date.parse(s)
+const now = T('2026-12-28T06:00:00Z') // 월요일 15:00 KST
+
+test('게임별 초기화 시각', () => {
+  const next = (id, kind, at = now) => new Date(nextReset(PRESETS[id].reset, kind, at)).toISOString()
+  assert.equal(next('limbus', 'daily'), '2026-12-28T21:00:00.000Z')
+  assert.equal(next('limbus', 'weekly'), '2026-12-30T21:00:00.000Z') // 목요일 06:00 KST
+  assert.equal(next('lostark', 'weekly'), '2026-12-29T21:00:00.000Z') // 수요일 06:00 KST
+  assert.equal(next('genshin', 'daily'), '2026-12-28T20:00:00.000Z') // 05:00 KST
+  assert.equal(next('genshin', 'weekly', T('2026-12-27T19:59:59Z')), '2026-12-27T20:00:00.000Z')
+  assert.equal(next('genshin', 'weekly', T('2026-12-27T20:00:00Z')), '2027-01-03T20:00:00.000Z')
+  assert.equal(next('bluearchive', 'daily'), '2026-12-28T19:00:00.000Z') // 04:00 KST
+  assert.equal(next('guildwars2', 'weekly'), '2026-12-28T07:30:00.000Z')
+})
+
+test('시각 읽기', () => {
+  assert.equal(toTime(1799006399), 1799006399000)
+  assert.equal(toTime(0), null)
+  assert.equal(toTime('2026-12-28T10:00:00', 540), T('2026-12-28T01:00:00Z'))
+  assert.equal(toTime('2026-12-28T00:00+09:00'), T('2026-12-27T15:00:00Z'))
+  assert.equal(toTime('이벤트'), null)
+})
+
+test('공지 글의 기간', () => {
+  const p = findPeriod('기간 2026년 12월 3일(목) 19:00 ~ 2026년 12월 9일(수) 23:59 (KST)')
+  assert.deepEqual(p, { start: T('2026-12-03T10:00:00Z'), end: T('2026-12-09T14:59:00Z') })
+  assert.equal(findPeriod('2026년 12월 24일(목) 점검 후 ~ 1월 7일(목) 10:00').end, T('2027-01-07T01:00:00Z'))
+  assert.equal(findPeriod('2026년 11월 30일(월) 19:00 라이브'), null)
+})
+
+test('스팀 소식: 지난 이벤트와 오래된 글은 뺀다', () => {
+  const item = (title, text, date) => `<item><title>${title}</title><description><![CDATA[${text}]]></description><link>https://a/${title}</link><pubDate>${date}</pubDate></item>`
+  const xml = `<rss version="2.0"><channel>${item('A &amp; B', '2026년 12월 24일(목) 10:00 ~ 2027년 1월 7일(목) 10:00', 'Thu, 24 Dec 2026 01:00:00 +0000')}${item('old', '', 'Tue, 01 Dec 2026 01:00:00 +0000')}${item('over', '2026년 12월 3일 ~ 2026년 12월 9일', 'Thu, 24 Dec 2026 01:00:00 +0000')}</channel></rss>`
+  const rows = build({ preset: 'limbus', config: {}, items: steamItems(xml, now) }, now)
+  assert.deepEqual(rows.map((r) => r.title), ['A & B'])
+  assert.throws(() => steamItems('<html></html>', now))
+})
+
+test('블루 아카이브: 복각과 레이드 이름', () => {
+  const items = blueArchiveItems({ Regions: [{ Name: 'Global', CurrentEvents: [{ event: 10848, start: 1797904800, end: 1799114400 }], CurrentRaid: [{ type: 'MultiFloorRaid', raid: 1, start: 1, end: 1799089200 }] }] }, { EventName: { 848: '여름' } })
+  assert.deepEqual(items.map((i) => i.title), ['여름 (복각)', '제약해제결전'])
+})
+
+test('명일방주: 진행 중이거나 곧 시작할 이벤트만', () => {
+  const e = (id, s, x) => ({ id, name: id, displayType: 'SIDESTORY', startTime: T(s) / 1000, endTime: T(x) / 1000 })
+  const basicInfo = { a: e('now', '2026-12-25', '2027-01-04'), b: e('past', '2026-11-01', '2026-12-01'), c: e('far', '2027-03-01', '2027-03-09') }
+  assert.deepEqual(arknightsItems({ basicInfo }, now).map((i) => i.title), ['now'])
+})
+
+test('호요버스 달력: 끝나는 때가 없는 이벤트도 읽는다', () => {
+  const items = hoyoItems({ events: [{ id: 1, name: 'A', start_time: 1797000000, end_time: 0 }], challenges: [{ id: 0, name: 'B', start_time: 1797000000, end_time: null }] })
+  assert.deepEqual(items.map((i) => [i.title, i.end]), [['B', null], ['A', null]])
+})
+
+test('메이플: 등록한 콘텐츠만, 퀘스트는 상태로 완료 판단', () => {
+  const c = (content_name, o) => ({ content_name, type: 'contents', registration_flag: 'true', now_count: 0, max_count: 1, quest_state: null, ...o })
+  const items = mapleItems({
+    daily_contents: [c('몬스터파크', { now_count: 2, max_count: 2 }), c('퀘스트', { type: 'quest', now_count: 100, max_count: 100, quest_state: '1' }), c('등록 안 함', { registration_flag: 'false' })],
+    weekly_contents: null, boss_contents: [{ content_name: '스우', difficulty: '하드', cycle: '주간', registration_flag: 'true', complete_flag: 'true' }],
+  }, '견본')
+  assert.deepEqual(items.map((i) => [i.title, i.kind, i.done]), [['몬스터파크', 'daily', true], ['퀘스트', 'daily', false], ['스우 하드', 'weekly', true]])
+})
+
+test('로스트아크: 오늘(06시 기준) 일정과 골드 섬', () => {
+  const rows = lostArkSchedule([
+    { CategoryName: '모험 섬', ContentsName: '하모니 섬', StartTimes: ['2026-12-28T19:00:00', '2026-12-29T19:00:00'], RewardItems: [{ ItemLevel: 250, Items: [{ Name: '골드', StartTimes: ['2026-12-28T19:00:00'] }] }] },
+    { CategoryName: '모험 섬', ContentsName: '내일 섬', StartTimes: ['2026-12-29T19:00:00'], RewardItems: [] },
+    { CategoryName: '카오스게이트', ContentsName: 'x', StartTimes: ['2026-12-28T11:00:00'], RewardItems: [] },
+  ], PRESETS.lostark.reset, now)
+  assert.deepEqual(rows.map((r) => [r.title, r.note]), [['하모니 섬', '모험 섬 · 골드'], ['카오스게이트', undefined]])
+})
+
+test('길드워2와 워프레임', () => {
+  assert.equal(vaultItems({ objectives: [{ id: 1, title: 'x', track: 'PvE', progress_current: 5, progress_complete: 3, claimed: false }] }, 'daily', null)[0].note, '보상을 받을 수 있어요')
+  assert.equal(warframeItems({ sortie: { id: 'a', boss: 'B', expiry: '2026-12-28T17:00:00.000Z', variants: [{ missionType: '섬멸' }] } })[0].note, '섬멸')
+  assert.deepEqual(warframeItems({}), [])
+})
+
+test('체크는 초기화가 지나면 풀리고, 이벤트 체크는 남는다', () => {
+  const g = { preset: 'limbus', config: {}, tasks: [{ id: '1', title: '채광', kind: 'daily' }], items: [{ id: 'e', title: '이벤트', kind: 'event' }], checks: {} }
+  for (const r of build(g, now)) g.checks[r.key] = now
+  assert.equal(remaining(build(g, now)), 0)
+  assert.equal(remaining(build(g, now + 86_400_000)), 1)
+})
+
+test('플레이어 정보가 손으로 체크하는 항목을 대신하고, 초기화 뒤에는 옛 완료를 버린다', async () => {
+  const get = async (url) => (url.includes('getGameRecordCard')
+    ? { retcode: 0, data: { list: [{ game_id: 2, region: 'os_usa', game_role_id: '1', nickname: 'a', level: 5 }, { game_id: 2, region: 'os_asia', game_role_id: '8', nickname: 'b', level: 60 }] } }
+    : { retcode: 0, data: { finished_task_num: 4, total_task_num: 4, is_extra_task_reward_received: true, current_resin: 200, max_resin: 200, resin_recovery_time: '0', url } })
+  const { player, items } = await loadPlayer('genshin', { get, user: '1', now })
+  assert.equal(player, 'b · Lv.60')
+  const g = { preset: 'genshin', config: {}, tasks: [{ id: '1', title: '일일 의뢰 4개', kind: 'daily', task: 'commissions' }, { id: '2', title: '내 할 일', kind: 'daily' }], live: { items, at: now }, checks: {} }
+  const done = (at) => build(g, at).filter((r) => r.done).map((r) => r.title)
+  assert.deepEqual(done(now), ['일일 의뢰', '일일 의뢰 추가 보상 받기'])
+  assert.deepEqual(done(now + 86_400_000), [])
+  assert.ok(!build(g, now).some((r) => r.title === '일일 의뢰 4개'))
+  await assert.rejects(loadPlayer('genshin', { get: async () => ({ retcode: 10102 }), user: '1', now }), /실시간 메모/)
+  await assert.rejects(loadPlayer('genshin', { get, user: '', now }), /로그인/)
+  assert.match(signed(now).ds, /^\d{10},[A-Za-z]{6},[\da-f]{32}$/)
+})
+
+test('젠레스와 스타레일의 실시간 메모', () => {
+  const z = READ.zenless({ energy: { progress: { current: 30, max: 240 }, restore: 100 }, vitality: { current: 400, max: 400 }, card_sign: 'CardSignNo', weekly_task: { cur_point: 100, max_point: 1500 } })
+  assert.deepEqual(z.map((i) => i.done), [true, true, false, false])
+  const s = READ.starrail({ current_train_score: 500, max_train_score: 500, current_stamina: 240, max_stamina: 300, stamina_recover_time: 60, weekly_cocoon_cnt: 0, weekly_cocoon_limit: 3 })
+  assert.deepEqual(s.map((i) => i.done), [true, false, true])
+})
+
+test('직접 입력한 API: 목록과 필드를 찾아 읽는다', () => {
+  const data = { meta: { tags: [{ name: 'x' }] }, data: { events: [{ id: 1, eventName: 'A', start_time: 1797000000, end_time: 1799000000 }, { id: 2, eventName: '끝남', end_time: 1700000000 }] } }
+  assert.equal(findLists(data)[0].path, 'data.events')
+  assert.deepEqual(readCustom(data, null, now, 540).map((i) => i.title), ['A'])
+  assert.throws(() => readCustom({ a: 1 }, null, now, 540))
+  assert.deepEqual(customRequest({ url: 'https://a.b/c?k={key}' }, 'x&y'), { url: 'https://a.b/c?k=x%26y', headers: {} })
+  assert.throws(() => customRequest({ url: 'http://a.b' }, ''))
+})
