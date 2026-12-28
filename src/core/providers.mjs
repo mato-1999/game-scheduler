@@ -292,37 +292,38 @@ const COMMON = [['daily', '출석 보상', 1], ['daily', '일일 임무', 1], ['
 
 // 할 일은 [주기, 이름, 처음부터 켜 둘지, 플레이어 정보에서 같은 일을 가리키는 이름]으로 적는다.
 // player가 있는 게임은 계정을 연결하면 진행 상황을 읽어 저절로 체크한다. alias는 검색에 쓴다.
+// account는 뽑기 기록을 받을 계정, store와 steam은 아이콘을 받을 앱스토어와 스팀의 번호다.
 export const PRESETS = {
   limbus: {
-    alias: '림버스 림컴 limbus company 프로젝트문', name: '림버스 컴퍼니', mark: 'LCB', featured: true, steam: '1973530', load: steam(1973530), every: HOUR,
+    store: '6444112366', alias: '림버스 림컴 limbus company 프로젝트문', name: '림버스 컴퍼니', mark: 'LCB', featured: true, steam: '1973530', load: steam(1973530), every: HOUR,
     reset: { offset: KST, hour: 6, weekday: 4 }, gives: '스팀 공식 소식과 이벤트 기간',
     about: '공식 이벤트 API가 없어서 스팀 공식 소식을 가져와요. 기간이 그림으로만 적힌 공지는 기간 없이 나와요.',
     terms: { head: '관리자 업무 일지', daily: '오늘의 업무', weekly: '이번 주 업무', event: '공지와 이벤트' },
     tasks: [['daily', '엔케팔린 모듈 제작', 1], ['daily', '경험치 채광', 1], ['daily', '끈 채광 3회', 1], ['weekly', '거울 던전 주간 보너스 3회', 1], ['weekly', '주간 임무 보상', 1]],
   },
   zenless: {
-    alias: '젠존제 zzz zenless zone zero', player: true, name: '젠레스 존 제로', mark: 'ZZZ', featured: true, load: hoyo('zenless'), every: HOUR, reset: HOYO_RESET, gives: '이벤트와 정기 도전 기간', about: HOYO_ABOUT,
+    store: '1606356401', account: 'hoyolab', alias: '젠존제 zzz zenless zone zero', player: true, name: '젠레스 존 제로', mark: 'ZZZ', featured: true, load: hoyo('zenless'), every: HOUR, reset: HOYO_RESET, gives: '이벤트와 정기 도전 기간', about: HOYO_ABOUT,
     terms: { head: '로프꾼 의뢰판', daily: '데일리 의뢰', weekly: '위클리 의뢰', event: '한정 이벤트' },
     tasks: [['daily', '일일 활약도 채우기', 1, 'vitality'], ['daily', '배터리 사용', 1, 'battery'], ['daily', '커피 한 잔', 1], ['daily', '복권 긁기', 1, 'scratch'], ['weekly', '주간 보스', 1]],
   },
   bluearchive: {
-    alias: '블아 blue archive 블루아카', name: '블루 아카이브', mark: 'BA', featured: true, load: blueArchive, every: HOUR, reset: { offset: KST, hour: 4, weekday: 1 }, gives: '이벤트, 총력전 등 기간 한정 전투',
+    store: '1571873795', alias: '블아 blue archive 블루아카', name: '블루 아카이브', mark: 'BA', featured: true, load: blueArchive, every: HOUR, reset: { offset: KST, hour: 4, weekday: 1 }, gives: '이벤트, 총력전 등 기간 한정 전투',
     about: '팬이 만든 SchaleDB에서 글로벌(한국 포함) 서버 일정을 가져와요.',
     terms: { head: '선생님의 오늘 업무', daily: '일일 업무', weekly: '주간 업무', event: '샬레 일정' },
     tasks: [['daily', '카페 수입과 쓰다듬기', 1], ['daily', '스케줄', 1], ['daily', '서클 AP 받기', 1], ['daily', '현상수배', 1], ['daily', '학원교류회', 1], ['daily', '전술대항전', 1], ['daily', 'AP 소모', 1], ['daily', '상점 확인', 0], ['daily', '제조', 0], ['weekly', '주간 임무', 1]],
   },
   genshin: {
-    alias: 'genshin impact 겐신', player: true, name: '원신', mark: '원신', featured: true, load: hoyo('genshin'), every: HOUR, reset: HOYO_RESET, gives: '이벤트, 나선 비경·환상극 기간', about: HOYO_ABOUT,
+    store: '1517783697', account: 'hoyolab', alias: 'genshin impact 겐신', player: true, name: '원신', mark: '원신', featured: true, load: hoyo('genshin'), every: HOUR, reset: HOYO_RESET, gives: '이벤트, 나선 비경·환상극 기간', about: HOYO_ABOUT,
     terms: { head: '여행자의 모험 일지', daily: '오늘의 의뢰', weekly: '이번 주 의뢰', event: '진행 중인 이벤트' },
     tasks: [['daily', '일일 의뢰 4개', 1, 'commissions'], ['daily', '레진 사용', 1, 'resin'], ['daily', '탐사 파견', 0, 'expedition'], ['weekly', '주간 보스 3회', 1, 'boss'], ['weekly', '평판 의뢰', 0]],
   },
   ananta: {
-    alias: '아난타 ananta mugen', name: '무한대', mark: '∞', featured: true, steam: '4814120', load: ananta, every: HOUR, reset: { offset: KST, hour: 5, weekday: 1 }, gives: '출시까지 남은 날, 스팀 공식 소식',
+    store: '6776533126', alias: '아난타 ananta mugen', name: '무한대', mark: '∞', featured: true, steam: '4814120', load: ananta, every: HOUR, reset: { offset: KST, hour: 5, weekday: 1 }, gives: '출시까지 남은 날, 스팀 공식 소식',
     about: '아직 출시 전이에요(2027년 1월 15일 예정). 일일 할 일은 출시된 뒤 직접 적거나 업데이트로 추가돼요.',
     terms: { head: '도시 생활 플래너', daily: '오늘 할 일', weekly: '이번 주 할 일', event: '소식' }, tasks: [],
   },
   azurpromilia: {
-    alias: '아프로 아주르프로밀리아 azur promilia', name: '아주르 프로밀리아', mark: 'AP', featured: true, load: null, reset: { offset: KST, hour: 5, weekday: 1 }, gives: '일일·주간 숙제 목록',
+    store: '6754899430', alias: '아프로 아주르프로밀리아 azur promilia', name: '아주르 프로밀리아', mark: 'AP', featured: true, load: null, reset: { offset: KST, hour: 5, weekday: 1 }, gives: '일일·주간 숙제 목록',
     about: '이벤트를 알려 주는 공개 API가 아직 없어요. 숙제 목록은 바로 쓸 수 있고, 이벤트는 공식 페이지를 보고 종료일과 함께 적어 두면 돼요.',
     page: 'https://azurpromilia.nexon.com/news/event',
     terms: { head: '성림자의 하루', daily: '일일 숙제', weekly: '주간 숙제', event: '이벤트' },
@@ -330,13 +331,13 @@ export const PRESETS = {
       ['weekly', '주간 활약도 100', 1], ['weekly', '프로밀리아 패스 주간 퀘스트', 1], ['weekly', '위기 토벌 키스톤 소모', 1], ['weekly', '재앙의 잔영 3회', 1], ['weekly', '희귀 키보 포획', 0]],
   },
   arknights: {
-    alias: '명방 arknights', name: '명일방주', mark: 'AK', featured: true, load: arknights, every: 12 * HOUR, reset: { offset: KST, hour: 4, weekday: 1 }, gives: '한국 서버 이벤트 기간',
+    store: '1473903308', account: 'yostar', alias: '명방 arknights', name: '명일방주', mark: 'AK', featured: true, load: arknights, every: 12 * HOUR, reset: { offset: KST, hour: 4, weekday: 1 }, gives: '한국 서버 이벤트 기간',
     about: '팬이 올리는 한국 서버 게임 데이터에서 이벤트 기간을 가져와요. 파일이 커서 12시간마다 확인해요.',
     terms: { head: '로도스 아일랜드 작전 일정', daily: '일일 임무', weekly: '주간 임무', event: '작전 기록' },
     tasks: [['daily', '일일 임무 보상', 1], ['daily', '이성 소모', 1], ['daily', '기반시설 수거', 1], ['daily', '공개모집', 1], ['daily', '크레딧 상점', 0], ['weekly', '섬멸 작전', 1], ['weekly', '주간 임무 보상', 1]],
   },
   starrail: {
-    alias: '스타레일 붕스 honkai star rail hsr', player: true, name: '붕괴: 스타레일', mark: 'HSR', load: hoyo('starrail'), every: HOUR, reset: HOYO_RESET, gives: '이벤트와 정기 도전 기간', about: HOYO_ABOUT,
+    store: '1599719154', account: 'hoyolab', alias: '스타레일 붕스 honkai star rail hsr', player: true, name: '붕괴: 스타레일', mark: 'HSR', load: hoyo('starrail'), every: HOUR, reset: HOYO_RESET, gives: '이벤트와 정기 도전 기간', about: HOYO_ABOUT,
     tasks: [['daily', '일일 훈련', 1, 'training'], ['daily', '개척력 사용', 1, 'power'], ['weekly', '전쟁의 여운', 1, 'boss']],
   },
   maplestory: {

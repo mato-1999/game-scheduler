@@ -52,6 +52,25 @@ if (!fake.hasKey || !fake.error) problems.push('로스트아크: 틀린 키가 �
 const found = await run('return await api.search("Stardew Valley")').catch((e) => { problems.push(`검색: ${e.message}`); return [] })
 console.log('검색:', found.map((f) => f.name).join(', '))
 if (!found.length) problems.push('검색 결과가 없다')
+// 공식 아이콘이 실제로 받아져 그려지는지 본다.
+const lettered = 'maplestory custom manual steam'.split(' ')
+for (let i = 0; i < 60; i++) {
+  state = await run('return await api.state()')
+  if (state.presets.every((p) => p.icon || lettered.includes(p.id))) break
+  await sleep(500)
+}
+for (const p of state.presets) if (!p.icon && !lettered.includes(p.id)) problems.push(`${p.name}: 아이콘을 받지 못했다`)
+await run('document.querySelector("#rail button").click()')
+await sleep(500)
+const broken = await run('return [...document.querySelectorAll("img.mark")].filter((i) => !i.naturalWidth).length')
+console.log('아이콘:', state.presets.filter((p) => p.icon).map((p) => p.name).join(', '))
+if (broken) problems.push(`그려지지 않은 아이콘 ${broken}개`)
+// 뽑기와 결제 기록, 환산
+const zzz = state.games.find((g) => g.preset === 'zenless').id
+await run(`await api.record('${zzz}', { kind: 'pull', date: '2026-12-01', value: '10' }); await api.record('${zzz}', { kind: 'pay', date: '2026-12-01', value: '119000' })`)
+const spent = (await run('return await api.state()')).games.find((g) => g.id === zzz).gacha.total
+console.log('환산:', JSON.stringify(spent))
+if (spent.paid !== 119000 || spent.count !== 10 || spent.worth !== 23564) problems.push('환산 결과가 다르다')
 await run('document.querySelector("#rail button").click()')
 await sleep(500)
 await shot('all')
@@ -60,6 +79,9 @@ for (const id of ['limbus', 'zenless', 'bluearchive', 'genshin', 'arknights']) {
   await sleep(300)
   await shot(id)
 }
+await run("document.querySelector('#rail [data-theme=zenless]').click(); document.querySelectorAll('.tabs button')[1].click()")
+await sleep(300)
+await shot('gacha')
 await run('for (const g of (await api.state()).games) await api.remove(g.id)')
 if ((await run('return await api.state()')).games.length) problems.push('게임이 지워지지 않았다')
 ws.close()

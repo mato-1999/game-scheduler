@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { merge, payOf, RATES, readRate, readRecord, summary, wonPerUnit } from '../src/core/gacha.mjs'
+import { hoyoPulls, yostarPulls } from '../src/core/pulls.mjs'
 import { test } from 'node:test'
 import { findLists, readCustom } from '../src/core/custom.mjs'
 import { loadPlayer, READ, signed } from '../src/core/hoyolab.mjs'
@@ -121,4 +123,69 @@ test('직접 입력한 API: 목록과 필드를 찾아 읽는다', () => {
   assert.throws(() => readCustom({ a: 1 }, null, now, 540))
   assert.deepEqual(customRequest({ url: 'https://a.b/c?k={key}' }, 'x&y'), { url: 'https://a.b/c?k=x%26y', headers: {} })
   assert.throws(() => customRequest({ url: 'http://a.b' }, ''))
+})
+
+test('뽑기와 결제를 원화로 환산한다', () => {
+  assert.equal(Math.round(wonPerUnit(RATES.zenless).low * 160), 2356)
+  assert.equal(wonPerUnit(RATES.zenless).high, 20)
+  assert.equal(wonPerUnit({ unit: 'x', per: 0, packs: [[1, 1]] }), null)
+  const g = { preset: 'genshin', gacha: { pays: [{ id: 'a', at: now, won: null, amount: 3880, auto: true }, { id: 'b', at: now, won: null, amount: 12960, auto: true }, { id: 'c', at: now, won: null, amount: 777, auto: true }, { id: 'd', at: now - 60 * 86_400_000, won: 5000 }],
+    pulls: [{ id: '1', at: now, top: '가' }, { id: '2', at: now }], hands: [{ id: 'e', at: now, count: 8 }] } }
+  assert.deepEqual(payOf({ won: null, amount: 300 }, g), { won: 7100, name: '공월 축복' })
+  const s = summary(g, now)
+  assert.deepEqual([s.month.paid, s.total.paid, s.month.count, s.unknown, s.tops], [75000 + 141000, 221000, 10, 1, 1])
+  assert.equal(s.total.worth, Math.round(1600 * 141000 / 8080))
+  assert.equal(s.months.length, 2)
+  assert.equal(summary({ preset: 'manual' }, now).total.worth, null)
+  assert.deepEqual(readRate({ unit: ' 돌 ', per: '100', packs: [['10', '20', ''], ['0', '30', '월'], ['', '', '']] }), { unit: '돌', per: 100, packs: [[10, 20], [0, 30, '월']] })
+  assert.throws(() => readRate({ per: -1 }))
+  assert.throws(() => readRecord({ kind: 'pay', date: '2099-01-01', value: 1 }, now))
+  assert.equal(readRecord({ kind: 'pull', date: '2026-12-01', value: '10' }, now).count, 10)
+})
+
+test('뽑기 기록: 끝까지 받고, 다음에는 새 것만 더하고, 지운 결제는 되살리지 않는다', async () => {
+  const all = Array.from({ length: 45 }, (_, i) => ({ id: String(1000 - i), time: '2026-12-20 10:00:00', rank_type: i ? '3' : '5', name: 'n' }))
+  let calls = 0
+  const list = (rows, end) => ({ retcode: 0, data: { list: rows.filter((x) => end === '0' || +x.id < +end).slice(0, 20) } })
+  const env = {
+    user: '1', now, pause: 0, post: async (_, b) => { assert.equal(b.region, 'os_asia'); return { retcode: 0, data: { authkey: 'a%2Bb' } } },
+    get: async () => ({ retcode: 0, data: { list: [{ game_id: 2, region: 'os_asia', game_role_id: 8, level: 1 }] } }),
+    plain: async (u) => {
+      const q = new URL(u).searchParams
+      assert.equal(q.get('authkey'), 'a+b')
+      calls++
+      if (u.includes('GetCrystalLog')) return list([{ id: '5', datetime: '2026-12-20 10:00:00', add_num: '8080' }, { id: '4', datetime: '2026-12-20 10:00:00', add_num: '-160' }], q.get('end_id'))
+      return list(q.get('gacha_type') === '301' ? all : [], q.get('end_id'))
+    },
+  }
+  const gacha = {}
+  merge(gacha, await hoyoPulls('genshin', { ...env, known: new Set() }))
+  assert.deepEqual([gacha.pulls.length, gacha.pays.length, gacha.pulls[0].top, calls], [45, 1, 'n', 8])
+  assert.equal(gacha.pulls[0].at, Date.UTC(2026, 11, 20, 2))
+  all.unshift({ ...all[1], id: '1001' })
+  calls = 0
+  gacha.gone = ['5']; gacha.pays = []
+  merge(gacha, await hoyoPulls('genshin', { ...env, known: new Set([...gacha.pulls.map((p) => p.id), '5']) }))
+  assert.deepEqual([gacha.pulls.length, gacha.pays.length, calls], [46, 0, 6])
+  await assert.rejects(hoyoPulls('genshin', { ...env, known: new Set(), post: async () => ({ retcode: -100 }) }), /다시 연결해/)
+})
+
+test('명일방주 헤드헌팅 기록: 같은 시각의 10회도 하나씩 센다', async () => {
+  const rows = [...Array(10).fill({ at: 1797000100, charName: 'b', rarity: 3 }), ...Array(10).fill({ at: 1797000000, charName: 'a', rarity: 5 })]
+  let paged = 0
+  const get = async (u) => {
+    if (u.includes('game-list')) return { code: 0, data: [{ key: 'ark', playerInfo: { uid: 1 } }] }
+    if (u.includes('gacha-types')) return { code: 0, data: { types: ['한정'] } }
+    paged++
+    const index = +new URL(u).searchParams.get('index')
+    return { code: 0, data: { count: rows.length, rows: rows.slice((index - 1) * 5, index * 5) } }
+  }
+  const { pulls } = await yostarPulls({ get, known: new Set(), pause: 0 })
+  assert.equal(new Set(pulls.map((p) => p.id)).size, 20)
+  assert.equal(pulls.filter((p) => p.top).length, 10)
+  rows.unshift(...Array(5).fill({ at: 1797000200, charName: 'c', rarity: 2 }))
+  paged = 0
+  assert.equal((await yostarPulls({ get, known: new Set(pulls.map((p) => p.id)), pause: 0 })).pulls.length, 5)
+  assert.ok(paged < 5)
+  await assert.rejects(yostarPulls({ get: async () => ({ code: 401 }), known: new Set() }), /다시 연결해/)
 })

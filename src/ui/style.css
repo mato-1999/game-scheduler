@@ -98,3 +98,14 @@ fieldset { border: 0; margin: 0; padding: 6px 0; display: grid; gap: 2px; justif
 .results, .steam { display: grid; gap: 10px; } .wide { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 10px; text-align: left; } .wide span { color: var(--dim); font-size: 12px; flex: none; }
 .link { display: flex; align-items: center; gap: 10px; margin: 10px 14px 0; padding: 10px; border: 1px solid var(--accent); border-radius: min(var(--r), 10px); font-size: 12px; } .link p { flex: 1; } .link b { display: block; font-size: 13px; } .link button { flex: none; background: var(--accent); color: var(--on); border: 0; font-weight: 700; }
 .live { padding: 8px 14px 0; font-size: 12px; color: var(--dim); }
+
+img.mark { object-fit: cover; padding: 0; border-color: var(--line); }
+.tabs { display: flex; gap: 6px; padding: 10px 14px 2px; } .tabs button { flex: 1; } .tabs [aria-current] { background: var(--accent); color: var(--on); border-color: var(--accent); font-weight: 700; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 10px 14px 4px; background: var(--soft); border: 1px solid var(--soft); } .form .stats { margin: 0; }
+.stats > div { background: var(--panel); padding: 9px 11px; } dt, .stats small { font-size: 12px; color: var(--dim); } dd { margin: 0; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.calc { display: grid; grid-template-columns: 80px auto auto 1fr; align-items: center; gap: 6px; } .calc output { font-weight: 800; font-variant-numeric: tabular-nums; }
+.record { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .record button { background: var(--accent); color: var(--on); border-color: var(--accent); font-weight: 700; }
+.gacha .row > .when { width: 48px; } .fix { display: flex; gap: 4px; } .fix input { width: 92px; } .fix button { padding: 2px 8px; }
+.rates { display: grid; gap: 10px; padding: 8px 0; color: var(--ink); } .packs { display: grid; gap: 4px; } .packs > div { display: grid; grid-template-columns: 1fr 1fr 1fr 26px; gap: 4px; } .packs .head { font-size: 12px; color: var(--dim); }
+.spend { display: grid; gap: 6px; } .spend .wide { align-items: center; padding: 6px 10px; } .spend b { flex: 1; } .spend .mark { width: 30px; height: 30px; font-size: 10px; color: var(--ink); }
+.months { display: grid; gap: 6px; font-size: 13px; } .months li { display: grid; grid-template-columns: 92px 1fr auto; gap: 8px; align-items: center; } .months progress { width: 100%; height: 8px; appearance: none; border: 0; }

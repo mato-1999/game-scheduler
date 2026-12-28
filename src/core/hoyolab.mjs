@@ -68,25 +68,30 @@ export const READ = {
   },
 }
 
-const WORDS = {
+export const WORDS = {
   10001: '로그인이 풀렸어요. 계정을 다시 연결해 주세요.', 10103: 'HoYoLAB에 게임 계정이 연결돼 있지 않아요.',
   10101: 'HoYoLAB의 하루 조회 한도를 넘었어요.', 10102: 'HoYoLAB의 전적 설정에서 실시간 메모를 켜 주세요.',
 }
 WORDS[-100] = WORDS[10001]
 for (const c of [1034, 5003, 10035, 10041]) WORDS[c] = 'HoYoLAB이 본인 확인을 요청했어요. HoYoLAB 앱이나 사이트에서 확인한 뒤 다시 시도해 주세요.'
 
-/** getUser: HoYoLAB 회원 번호. get: 로그인 쿠키를 실어 보내는 요청. */
-export async function loadPlayer(game, { get, user, now }) {
+const asker = (get, now) => async (url, params) => {
+  const r = await get(`${url}?${new URLSearchParams(params)}`, signed(now))
+  if (r.retcode !== 0) throw new Error(WORDS[r.retcode] ?? `HoYoLAB이 요청을 받아 주지 않았어요. (${r.retcode})`)
+  return r.data
+}
+
+/** 레벨이 가장 높은 캐릭터. user: HoYoLAB 회원 번호. get: 로그인 쿠키를 실어 보내는 요청. */
+export async function loadRole(game, { get, user, now }) {
   if (!user) throw new Error(WORDS[10001])
-  const ask = async (url, params) => {
-    const r = await get(`${url}?${new URLSearchParams(params)}`, signed(now))
-    if (r.retcode !== 0) throw new Error(WORDS[r.retcode] ?? `HoYoLAB이 요청을 받아 주지 않았어요. (${r.retcode})`)
-    return r.data
-  }
-  const { id, url } = GAMES[game]
-  const roles = ((await ask(CARDS, { uid: user })).list ?? []).filter((c) => c.game_id === id).sort((a, b) => b.level - a.level)
+  const cards = (await asker(get, now)(CARDS, { uid: user })).list ?? []
+  const roles = cards.filter((c) => c.game_id === GAMES[game].id).sort((a, b) => b.level - a.level)
   if (!roles.length) throw new Error('이 HoYoLAB 계정에서 게임 캐릭터를 찾지 못했어요.')
-  const role = roles[0]
-  const note = await ask(url, { server: role.region, role_id: role.game_role_id, ...(game === 'genshin' ? { schedule_type: '1' } : {}) })
+  return roles[0]
+}
+
+export async function loadPlayer(game, { get, user, now }) {
+  const role = await loadRole(game, { get, user, now })
+  const note = await asker(get, now)(GAMES[game].url, { server: role.region, role_id: role.game_role_id, ...(game === 'genshin' ? { schedule_type: '1' } : {}) })
   return { player: `${role.nickname} · Lv.${role.level}`, items: READ[game](note).filter((i) => !i.progress || i.progress.every(Number.isFinite)) }
 }

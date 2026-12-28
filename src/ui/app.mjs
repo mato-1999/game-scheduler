@@ -30,6 +30,8 @@ function toast(message) {
 const run = (p) => p.catch((e) => toast(e.message))
 const go = (next) => { page = next; draw(); main.scrollTop = 0; main.focus() }
 const markOf = (g) => (preset(g.preset).added ? [...g.name][0] : preset(g.preset).mark)
+/** 게임 아이콘. 아직 받지 못했으면 글자로 보여 준다. */
+const mark = (g, letters = g.mark) => (g.icon ? h('img', { class: 'mark', src: g.icon, alt: '' }) : h('span', { class: 'mark', 'aria-hidden': 'true' }, letters))
 const preset = (id) => state.presets.find((p) => p.id === id)
 
 // ── 시간 표시 ───────────────────────────────────────────
@@ -116,6 +118,11 @@ function addTask(g) {
   } }, kind, title, end, h('button', {}, '추가'))
 }
 
+const SITE = { hoyolab: 'HoYoLAB', yostar: 'Yostar 계정 센터' }
+const linkBox = (g, title) => h('div', { class: 'link' }, h('p', {}, h('b', {}, title), `${SITE[preset(g.preset).account]} 공식 사이트 창에서 직접 로그인해요. 비공식 연결 방식이라 이용 약관과 맞지 않을 수 있어요.`), h('button', { onclick: () => run(api.link(g.id)) }, '계정 연결'))
+const tabs = (g) => h('div', { class: 'tabs' }, [['game', '할 일'], ['gacha', '가챠 지출']].map(([name, label]) =>
+  h('button', { 'aria-current': page.name === name ? 'page' : undefined, 'data-focus': `tab-${name}`, onclick: () => go({ name, id: g.id }) }, label)))
+
 function drawGame(g) {
   const p = preset(g.preset)
   const daily = g.rows.filter((r) => r.kind === 'daily' && !r.info)
@@ -124,13 +131,14 @@ function drawGame(g) {
   const release = g.preset === 'ananta' && g.rows.find((r) => r.id === 'release' && r.upcoming)
   main.append(h('article', { class: 'game', 'data-theme': g.preset },
     h('header', { class: 'hero' },
-      h('div', { class: 'mark', 'aria-hidden': 'true' }, p.mark),
+      mark(g, markOf(g)),
       h('div', {}, h('p', { class: 'over' }, p.terms.head ?? '오늘 할 일'), h('h2', {}, g.name)),
       release ? h('div', { class: 'big' }, `D-${Math.ceil((release.start - Date.now()) / DAY)}`)
         : daily.length ? h('div', { class: 'big', 'aria-label': `일일 할 일 ${daily.length}개 중 ${done}개 완료` }, String(done), h('small', {}, `/${daily.length}`)) : null,
       daily.length ? h('progress', { max: String(daily.length), value: String(done), 'aria-hidden': 'true' }) : null),
+    tabs(g),
     status(g),
-    p.player && !g.linked && h('div', { class: 'link' }, h('p', {}, h('b', {}, '계정을 연결하면 저절로 체크돼요'), 'HoYoLAB 공식 사이트 창에서 직접 로그인해요. 비공식 연결 방식이라 이용 약관과 맞지 않을 수 있어요.'), h('button', { onclick: () => run(api.link(g.id)) }, '계정 연결')),
+    p.player && !g.linked && linkBox(g, '계정을 연결하면 저절로 체크돼요'),
     g.linked && g.liveAt ? h('p', { class: 'live' }, `${g.player} · ${clock(g.liveAt)} 기준 자동 체크`) : null,
     sections(g, false),
     !g.rows.length && !g.loading && !g.error && h('p', { class: 'hint' }, '아직 할 일이 없어요. 아래에서 직접 추가할 수 있어요.'),
@@ -149,9 +157,127 @@ function drawAll() {
     const rows = sections(g, true)
     main.append(h('article', { class: 'game short', 'data-theme': g.preset },
       h('button', { class: 'strip', onclick: () => go({ name: 'game', id: g.id }) },
-        h('span', { class: 'mark', 'aria-hidden': 'true' }, markOf(g)), h('b', {}, g.name), h('span', { class: 'left' }, g.left ? `${g.left}개 남음` : '완료')),
+        mark(g, markOf(g)), h('b', {}, g.name), h('span', { class: 'left' }, g.left ? `${g.left}개 남음` : '완료')),
       status(g), rows.length || g.error || g.loading ? rows : h('p', { class: 'clear' }, g.rows.some((r) => r.done) ? '모두 끝냈어요' : '지금 할 일이 없어요')))
   }
+}
+
+// ── 가챠 지출 ───────────────────────────────────────────
+const won = (n) => `${Math.round(n).toLocaleString()}원`
+const range = (low, high, f) => (f(low) === f(high) ? f(low) : `${f(low)} ~ ${f(high)}`)
+const monthName = (id) => `${id.slice(0, 4)}년 ${Number(id.slice(5))}월`
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const amount = (extra) => h('input', { type: 'number', min: '0', step: 'any', inputmode: 'numeric', ...extra })
+const stat = (label, value, note) => h('div', {}, h('dt', {}, label), h('dd', {}, value), note && h('small', {}, note))
+
+function calculator({ rate, unit }) {
+  if (!unit) return h('p', { class: 'hint' }, '아래 “단가”에 한 번 뽑는 데 드는 재화와 충전 상품을 적으면 환산할 수 있어요.')
+  const input = amount({ 'aria-label': '환산할 값', value: page.calc?.value ?? '10', 'data-focus': 'calc' })
+  const kind = h('select', { 'aria-label': '환산할 단위' }, [['pull', '회 뽑기'], ['unit', rate.unit], ['won', '원']].map(([v, t]) => h('option', { value: v, selected: v === page.calc?.kind }, t)))
+  const out = h('output', { 'aria-live': 'polite' })
+  const show = () => {
+    const n = Math.max(0, Number(input.value) || 0)
+    page.calc = { value: input.value, kind: kind.value }
+    const count = (x) => `${Math.floor(x).toLocaleString()}회`
+    out.textContent = kind.value === 'won' ? `${range(n / unit.high / rate.per, n / unit.low / rate.per, count)} 뽑기`
+      : range(...[unit.low, unit.high].map((u) => n * (kind.value === 'pull' ? rate.per : 1) * u), won)
+  }
+  input.addEventListener('input', show)
+  kind.addEventListener('change', show)
+  show()
+  return h('div', { class: 'calc' }, input, kind, h('span', { 'aria-hidden': 'true' }, '='), out)
+}
+
+function recordForm(g) {
+  const { rate } = g.gacha
+  const f = page.form ??= { kind: 'pay', date: today() }
+  const keep = (name) => (e) => { f[name] = e.target.value }
+  const pay = f.kind === 'pay'
+  const value = amount({ required: true, placeholder: pay ? '금액 (원)' : '뽑은 횟수', 'aria-label': pay ? '금액 (원)' : '뽑은 횟수', value: f.value ?? '', oninput: keep('value'), 'data-focus': 'record-value' })
+  const memo = h('input', { maxlength: '60', placeholder: '메모', 'aria-label': '메모', value: f.memo ?? '', oninput: keep('memo'), 'data-focus': 'record-memo' })
+  const label = ([n, price, name]) => `${name ?? `${rate.unit} ${n.toLocaleString()}`} · ${won(price)}`
+  const packs = pay && rate.packs.length ? h('select', { 'aria-label': '충전 상품에서 고르기', onchange: (e) => {
+    const p = rate.packs[e.target.value]
+    if (!p) return
+    f.value = value.value = String(p[1])
+    f.memo = memo.value = p[2] ?? `${rate.unit} ${p[0].toLocaleString()}`
+  } }, h('option', { value: '' }, '상품에서 고르기'), rate.packs.map((p, i) => h('option', { value: String(i) }, label(p)))) : null
+  return h('form', { class: 'record', onsubmit: (e) => {
+    e.preventDefault()
+    run(api.record(g.id, { ...f, value: value.value }).then(() => { page.form = { kind: f.kind, date: f.date }; draw() }))
+  } },
+  h('select', { 'aria-label': '기록 종류', 'data-focus': 'record-kind', onchange: (e) => { page.form = { ...f, kind: e.target.value, value: '' }; draw() } }, [['pay', '결제'], ['pull', '뽑기']].map(([v, t]) => h('option', { value: v, selected: v === f.kind }, t))),
+  h('input', { type: 'date', required: true, max: today(), value: f.date, 'aria-label': '날짜', onchange: keep('date') }), packs, value, memo, h('button', {}, '기록'))
+}
+
+function recordRow(g, r) {
+  const fix = r.kind === 'pay' && r.won === null
+  const price = fix && amount({ placeholder: '금액 (원)', 'aria-label': '결제 금액 (원)', required: true })
+  return h('li', { class: 'row' }, h('span', { class: 'when' }, day(r.at)),
+    h('span', { class: 'words' }, h('span', { class: 'title' }, r.kind === 'pay' ? (fix ? `결제 · ${g.gacha.rate.unit} ${r.amount.toLocaleString()}` : `결제 ${won(r.won)}`) : `${r.count.toLocaleString()}회 뽑기`),
+      (r.memo || r.auto) && h('span', { class: 'note' }, [r.memo, r.auto && '자동으로 받음'].filter(Boolean).join(' · '))),
+    fix && h('form', { class: 'fix', onsubmit: (e) => { e.preventDefault(); run(api.price(g.id, r.id, Number(price.value)).then(draw)) } }, price, h('button', {}, '적기')),
+    (r.kind === 'pay' || !r.auto) && h('button', { class: 'mini drop', title: '기록 지우기', 'aria-label': `${day(r.at)} 기록 지우기`, onclick: () => run(api.removeRecord(g.id, r.id)) }, '✕'))
+}
+
+function rateForm(g) {
+  const { rate, edited } = g.gacha
+  const unit = h('input', { maxlength: '20', value: rate.unit })
+  const per = amount({ value: String(rate.per || '') })
+  const list = h('div', { class: 'packs' })
+  const line = ([n, price, name] = ['', '', '']) => {
+    const el = h('div', {}, amount({ 'aria-label': '받는 재화', value: String(n) }), amount({ 'aria-label': '가격 (원)', value: String(price) }), h('input', { 'aria-label': '월정액 이름', maxlength: '40', value: name ?? '' }),
+      h('button', { type: 'button', class: 'mini', 'aria-label': '상품 빼기', onclick: () => el.remove() }, '✕'))
+    return el
+  }
+  list.append(h('div', { class: 'head', 'aria-hidden': 'true' }, h('span', {}, '받는 재화'), h('span', {}, '가격 (원)'), h('span', {}, '월정액 이름')), ...(rate.packs.length ? rate.packs : [undefined]).map(line))
+  const save = (value) => run(api.rate(g.id, value).then(() => { toast(value ? '단가를 저장했어요.' : '처음 값으로 되돌렸어요.'); draw() }))
+  return h('details', { class: 'finished', open: Boolean(page.rates), ontoggle: (e) => { page.rates = e.target.open } }, h('summary', {}, '단가 확인하고 고치기'),
+    h('form', { class: 'rates', onsubmit: (e) => {
+      e.preventDefault()
+      save({ unit: unit.value, per: per.value, packs: [...list.children].slice(1).map((el) => [...el.querySelectorAll('input')].map((i) => i.value)) })
+    } },
+    h('p', {}, '기본값은 2026년 12월 한국 앱스토어 가격과, 첫 구매가 아닐 때 받는 양이에요. 결제하는 곳의 가격이 다르면 고쳐 주세요. 이름을 적은 상품은 월정액으로 보고 환산에서 빼요.', rate.note && ` ${rate.note}`),
+    h('div', { class: 'cols' }, field('재화 이름', unit), field('1회 뽑기에 드는 양', per)), list,
+    h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => list.append(line()) }, '상품 추가'), edited && h('button', { type: 'button', onclick: () => save(null) }, '처음 값으로'), h('button', { class: 'primary' }, '단가 저장'))))
+}
+
+function drawGacha(g) {
+  const p = preset(g.preset)
+  const s = g.gacha
+  const worth = (x) => (x.worth === null ? '단가를 적으면 보여요' : `환산하면 ${won(x.worth)}`)
+  main.append(h('article', { class: 'game gacha', 'data-theme': g.preset },
+    h('header', { class: 'hero' }, mark(g, markOf(g)), h('div', {}, h('p', { class: 'over' }, '이번 달 쓴 돈'), h('h2', {}, won(s.month.paid)))),
+    tabs(g),
+    s.error && h('p', { class: 'error', role: 'alert' }, s.error, h('button', { onclick: () => run(api.link(g.id)) }, '다시 연결')),
+    p.account && !g.linked && linkBox(g, g.preset === 'genshin' ? '연결하면 뽑기와 결제가 저절로 적혀요' : '연결하면 뽑은 기록이 저절로 적혀요'),
+    g.linked && p.account ? h('p', { class: 'live' }, s.loading ? '기록을 받는 중이에요…' : s.syncedAt ? `${clock(s.syncedAt)}에 계정 기록을 확인했어요. 5분마다 다시 확인해요.` : '') : null,
+    h('dl', { class: 'stats' },
+      stat('지금까지 쓴 돈', won(s.total.paid), s.since ? `${new Date(s.since).toLocaleDateString('ko-KR')}부터` : '아직 기록이 없어요'),
+      stat('이번 달 뽑기', `${s.month.count.toLocaleString()}회`, worth(s.month)),
+      stat('지금까지 뽑기', `${s.total.count.toLocaleString()}회`, worth(s.total)),
+      stat('1회당 실제로 쓴 돈', s.total.count && s.total.paid ? won(s.total.paid / s.total.count) : '–', s.tops ? `최고 등급 ${s.tops}개` : '')),
+    s.unknown ? h('p', { class: 'error' }, `금액을 알 수 없는 결제가 ${s.unknown}건 있어요. 아래 기록에 금액을 적으면 합계에 들어가요.`) : null,
+    h('section', { class: 'kind' }, h('h3', {}, h('span', {}, '환산 계산기')), calculator(s)),
+    h('p', { class: 'hint' }, '환산 금액은 모두 현금으로 산 재화로 뽑았다고 볼 때의 값이라, 무료 재화로 뽑은 것도 들어 있어요. 실제로 쓴 돈은 결제 기록만 더해요.'),
+    h('section', { class: 'kind' }, h('h3', {}, h('span', {}, '기록 추가')), recordForm(g)),
+    s.months.map((m) => h('section', { class: 'kind' }, h('h3', {}, h('span', {}, monthName(m.id)), h('small', {}, `${won(m.paid)} · ${m.count.toLocaleString()}회`)), h('ul', {}, m.rows.map((r) => recordRow(g, r))))),
+    rateForm(g)))
+}
+
+function drawSpend() {
+  const month = state.games.reduce((n, g) => n + g.gacha.month.paid, 0)
+  const total = state.games.reduce((n, g) => n + g.gacha.total.paid, 0)
+  const months = new Map()
+  for (const g of state.games) for (const m of g.gacha.months) months.set(m.id, (months.get(m.id) ?? 0) + m.paid)
+  const top = Math.max(1, ...months.values())
+  main.append(h('div', { class: 'form' }, h('h2', {}, '가챠 지출'),
+    h('dl', { class: 'stats' }, stat('이번 달 쓴 돈', won(month)), stat('지금까지 쓴 돈', won(total))),
+    h('div', { class: 'spend' }, [...state.games].sort((a, b) => b.gacha.total.paid - a.gacha.total.paid).map((g) => h('button', { class: 'wide', 'data-focus': `spend-${g.id}`, onclick: () => go({ name: 'gacha', id: g.id }) },
+      mark(g, markOf(g)), h('b', {}, g.name), h('span', {}, `${won(g.gacha.total.paid)} · ${g.gacha.total.count.toLocaleString()}회`)))),
+    total ? [h('h3', {}, '월별'), h('ul', { class: 'months' }, [...months].sort(([a], [b]) => b.localeCompare(a)).slice(0, 12).map(([id, paid]) =>
+      h('li', {}, h('span', {}, monthName(id)), h('progress', { max: String(top), value: String(paid), 'aria-hidden': 'true' }), h('span', {}, won(paid)))))] : null,
+    h('p', { class: 'hint' }, '게임을 누르면 결제와 뽑기를 기록하고 금액으로 환산할 수 있어요.')))
 }
 
 // ── 가이드 ──────────────────────────────────────────────
@@ -165,7 +291,7 @@ function drawGuide() {
     return h('button', {
       class: 'tile', 'data-theme': p.id, 'aria-pressed': String(picked.has(p.id)), disabled: added, 'data-focus': `tile-${p.id}`,
       onclick: () => { if (picked.has(p.id)) picked.delete(p.id); else picked.add(p.id); draw() },
-    }, h('span', { class: 'mark', 'aria-hidden': 'true' }, p.mark), h('b', {}, p.name), h('small', {}, added ? '추가됨' : p.gives), (p.player || p.auto) && h('em', {}, '자동 체크'))
+    }, mark(p), h('b', {}, p.name), h('small', {}, added ? '추가됨' : p.gives), (p.player || p.auto || p.account) && h('em', {}, [(p.player || p.auto) && '자동 체크', p.account && '뽑기 기록'].filter(Boolean).join(' · ')))
   }
   const flat = (t) => t.toLowerCase().replace(/[\s:·]/g, '')
   const list = state.presets.filter((p) => !p.added)
@@ -219,7 +345,7 @@ function drawSetup() {
   const p = preset(want.id)
   const name = want.name ?? p.name
   const reset = p.added && h('input', { type: 'time', value: '05:00' })
-  const link = p.player && h('input', { type: 'checkbox' })
+  const link = p.account && h('input', { type: 'checkbox' })
   const boxes = p.tasks.map(([kind, title, on, task]) => ({ kind, title, task, input: h('input', { type: 'checkbox', checked: Boolean(on) }) }))
   const key = p.needsKey && h('input', { type: 'password', autocomplete: 'off', required: true })
   const extra = p.fields.map((f) => [f, h('input', { maxlength: '300' })])
@@ -240,13 +366,13 @@ function drawSetup() {
     e.submitter.disabled = true
     next().catch((x) => { toast(x.message); e.submitter.disabled = false })
   } },
-    h('header', { class: 'hero' }, h('div', { class: 'mark', 'aria-hidden': 'true' }, p.mark), h('div', {}, h('p', { class: 'over' }, `${page.at + 1} / ${page.queue.length}`), h('h2', {}, name))),
+    h('header', { class: 'hero' }, mark(p), h('div', {}, h('p', { class: 'over' }, `${page.at + 1} / ${page.queue.length}`), h('h2', {}, name))),
     h('p', { class: 'hint' }, p.about),
     p.needsKey && h('fieldset', {}, h('legend', {}, '키 준비'),
       h('ol', {}, h('li', {}, '아래 버튼으로 공식 사이트를 열고 로그인해요.'), h('li', {}, '키를 만든 뒤 복사해요.'), h('li', {}, '여기에 붙여 넣어요. 키는 이 컴퓨터에 암호화해 저장돼요.')),
       h('button', { type: 'button', onclick: () => run(api.open(p.keyUrl)) }, '키 만드는 곳 열기 ↗'), field(p.keyLabel, key)),
     extra.map(([f, i]) => field(f.label, i, f.hint)),
-    link && h('fieldset', {}, h('legend', {}, '플레이어 정보'), h('label', { class: 'pick' }, link, h('span', { class: 'box', 'aria-hidden': 'true' }), h('span', {}, 'HoYoLAB 계정을 연결해 저절로 체크하기')),
+    link && h('fieldset', {}, h('legend', {}, '플레이어 정보'), h('label', { class: 'pick' }, link, h('span', { class: 'box', 'aria-hidden': 'true' }), h('span', {}, `${SITE[p.account]} 계정을 연결해 ${p.player ? '저절로 체크하고 뽑기 기록 받기' : '뽑기 기록 받기'}`)),
       h('p', { class: 'hint' }, '공식 사이트 창에서 직접 로그인해요. 비공식 연결 방식이라 이용 약관과 맞지 않을 수 있어요. 나중에 연결해도 돼요.')),
     reset && field('매일 초기화 시각', reset, '이 시각이 지나면 체크가 풀려요. 주간은 월요일 기준이에요.'),
     boxes.length ? h('p', { class: 'ask' }, '챙길 일을 골라 주세요. 나중에 바꿀 수 있어요.') : null,
@@ -332,7 +458,7 @@ function drawEdit(g) {
     reset && field('매일 초기화 시각', reset),
     h('div', { class: 'cols' }, h('button', { type: 'button', onclick: () => run(api.move(g.id, -1)) }, '순서 위로'), h('button', { type: 'button', onclick: () => run(api.move(g.id, 1)) }, '순서 아래로')),
     h('button', { type: 'button', class: 'danger', onclick: (e) => {
-      if (!sure) { sure = true; e.target.textContent = '체크 기록과 키도 지워져요. 한 번 더 누르면 지워요'; return }
+      if (!sure) { sure = true; e.target.textContent = '체크와 가챠 기록, 키도 지워져요. 한 번 더 누르면 지워요'; return }
       run(api.remove(g.id).then(() => go({ name: 'all' })))
     } }, '이 게임 지우기'),
     h('div', { class: 'actions sticky' }, h('button', { type: 'button', onclick: back }, '취소'), h('button', { class: 'primary' }, '저장'))))
@@ -349,23 +475,23 @@ function drawPrefs() {
 
 // ── 그리기 ──────────────────────────────────────────────
 function drawRail() {
-  const tab = (label, name, id, extra = {}) => h('button', { 'aria-current': page.name === name && page.id === id ? 'page' : undefined, onclick: () => go({ name, id }), 'data-focus': `rail-${name}-${id ?? ''}`, ...extra }, label)
+  const tab = (label, name, id, extra = {}) => h('button', { 'aria-current': (page.name === name || (page.name === 'gacha' && name === 'game')) && page.id === id ? 'page' : undefined, onclick: () => go({ name, id }), 'data-focus': `rail-${name}-${id ?? ''}`, ...extra }, label)
   $('rail').replaceChildren(
     tab('전체', 'all'),
-    ...state.games.map((g) => tab([h('span', { class: 'mark' }, markOf(g)), g.left ? h('i', {}, String(g.left)) : null], 'game', g.id,
+    ...state.games.map((g) => tab([mark(g, markOf(g)), g.left ? h('i', {}, String(g.left)) : null], 'game', g.id,
       { 'data-theme': g.preset, title: g.name, 'aria-label': `${g.name}, ${g.left}개 남음` })),
-    h('span', { class: 'gap' }), tab('추가', 'guide', undefined, { title: '게임 추가', 'aria-label': '게임 추가' }), tab('설정', 'prefs'))
+    h('span', { class: 'gap' }), state.games.length ? tab('지출', 'spend') : '', tab('추가', 'guide', undefined, { title: '게임 추가', 'aria-label': '게임 추가' }), tab('설정', 'prefs'))
 }
 
 function draw() {
   const focus = document.activeElement?.dataset?.focus
   const typed = document.activeElement?.dataset?.focus === 'add-title' ? document.activeElement.value : ''
   const scroll = main.scrollTop
-  if (!state.games.length && ['all', 'game', 'edit'].includes(page.name)) page = { name: 'guide' }
+  if (!state.games.length && ['all', 'game', 'gacha', 'spend', 'edit'].includes(page.name)) page = { name: 'guide' }
   const g = page.id && state.games.find((x) => x.id === page.id)
-  if (['game', 'edit'].includes(page.name) && !g) page = { name: 'all' }
+  if (['game', 'gacha', 'edit'].includes(page.name) && !g) page = { name: 'all' }
   main.replaceChildren()
-  ;({ all: drawAll, game: () => drawGame(g), guide: drawGuide, setup: drawSetup, custom: drawCustom, edit: () => drawEdit(g), prefs: drawPrefs })[page.name]()
+  ;({ all: drawAll, game: () => drawGame(g), gacha: () => drawGacha(g), spend: drawSpend, guide: drawGuide, setup: drawSetup, custom: drawCustom, edit: () => drawEdit(g), prefs: drawPrefs })[page.name]()
   chrome()
   main.scrollTop = scroll
   if (focus) {
@@ -388,7 +514,8 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') run(api.hi
 api.onState((s) => {
   state = s
   // 적는 중인 화면은 새 소식이 와도 다시 그리지 않는다.
-  if (['all', 'game'].includes(page.name) && !(main.querySelector('.addtask input')?.value)) draw()
+  const typing = main.querySelector('.addtask input')?.value || (page.name === 'gacha' && (page.rates || main.contains(document.activeElement?.closest('form'))))
+  if (['all', 'game', 'gacha', 'spend'].includes(page.name) && !typing) draw()
   else chrome()
 })
 state = await api.state()

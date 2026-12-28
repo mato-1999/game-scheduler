@@ -1,4 +1,4 @@
-/* 게임마다 다른 분위기. 게임의 로고·그림·글꼴은 쓰지 않고 색과 모양, 배치만으로 만든다. */
+/* 게임마다 다른 분위기. 게임의 그림과 글꼴은 쓰지 않고 색과 모양, 배치만으로 만든다. 아이콘은 실행할 때 받는다(main/icons.mjs). */
 
 /* 림버스 컴퍼니: 검은 업무 장부, 금색 괘선, 번호가 붙은 항목 */
 [data-theme=limbus] { --bg: #14100e; --panel: #1f1815; --ink: #f0e4cf; --dim: #b19f84; --line: #8d6a34; --soft: #45341f; --accent: #d9a441; --on: #14100e; --warn: #ff7a63; }
@@ -53,3 +53,4 @@
 
 /* 그 밖의 게임은 바탕을 그대로 두고 색만 바꾼다. */
 [data-theme=starrail] { --accent: #4b3f9e; } [data-theme=maplestory] { --accent: #c2570c; } [data-theme=lostark] { --accent: #8a6420; } [data-theme=guildwars2] { --accent: #b3221b; } [data-theme=warframe] { --accent: #1f6f78; }
+[data-theme=limbus], [data-theme=zenless], [data-theme=ananta], [data-theme=arknights] { color-scheme: dark; }
