@@ -74,41 +74,6 @@ async function maple({ get, key, config }) {
   return items
 }
 
-export function lostArkSchedule(calendar, reset, now) {
-  const from = lastReset(reset, 'daily', now)
-  const to = nextReset(reset, 'daily', now)
-  const rows = new Map()
-  for (const c of list(calendar)) {
-    const times = list(c.StartTimes).map((t) => toTime(t, KST)).filter((t) => t >= from && t < to)
-    if (!times.length) continue
-    const island = /모험\s*섬/.test(c.CategoryName)
-    const title = island ? c.ContentsName : c.CategoryName
-    const row = rows.get(title) ?? { title, island, times: new Set(), gold: false }
-    for (const t of times) row.times.add(t)
-    if (island) {
-      const rewards = list(c.RewardItems).flatMap((r) => (Array.isArray(r.Items) ? r.Items : [r]))
-      row.gold ||= rewards.some((r) => r.Name === '골드' && (!r.StartTimes || r.StartTimes.some((t) => { const x = toTime(t, KST); return x >= from && x < to })))
-    }
-    rows.set(title, row)
-  }
-  return [...rows.values()].map((r) => {
-    const times = [...r.times].sort((a, b) => a - b)
-    return {
-      id: `schedule/${r.title}`, title: r.title, kind: 'schedule', times,
-      ...(r.island ? { note: r.gold ? '모험 섬 · 골드' : '모험 섬' } : {}),
-    }
-  })
-}
-
-async function lostArk({ get, key, now, reset }) {
-  const url = (p) => `https://developer-lostark.game.onstove.com/${p}`
-  const headers = { authorization: `bearer ${key.replace(/^bearer\s+/i, '')}`, accept: 'application/json' }
-  const events = list(await get(url('news/events'), headers)).map((e) => ({
-    id: `event/${e.Link ?? e.Title}`, title: e.Title, kind: 'event', link: e.Link, start: toTime(e.StartDate, KST), end: toTime(e.EndDate, KST),
-  }))
-  return [...lostArkSchedule(await get(url('gamecontents/calendar'), headers), reset, now), ...events]
-}
-
 export function vaultItems(vault, kind, end) {
   return list(vault.objectives).map((o) => {
     const full = o.progress_current >= o.progress_complete
@@ -345,12 +310,6 @@ export const PRESETS = {
     keyUrl: 'https://openapi.nexon.com/', gives: '이벤트, 일일·주간 콘텐츠와 보스의 완료 여부',
     about: '게임 안 스케줄러에 등록한 콘텐츠를 가져와요. 완료하면 자동으로 체크돼요.', credit: 'Data based on NEXON Open API',
     fields: [{ id: 'characters', label: '캐릭터 이름', hint: '여러 명은 쉼표로 구분해요. 비우면 레벨이 가장 높은 캐릭터를 써요.' }], tasks: [],
-  },
-  lostark: {
-    alias: '로아 lost ark', name: '로스트아크', steam: '1599340', mark: 'LA', load: lostArk, reset: { offset: KST, hour: 6, weekday: 3 }, needsKey: true, keyLabel: '로스트아크 API 키 (JWT)',
-    keyUrl: 'https://developer-lostark.game.onstove.com/', gives: '이벤트, 오늘 열리는 모험 섬·필드보스 시간',
-    about: '이 API는 숙제 완료 여부를 알려 주지 않아서 숙제는 직접 체크해요.',
-    tasks: [['daily', '카오스 던전', 1], ['daily', '가디언 토벌', 1], ['daily', '에포나 의뢰', 1], ['weekly', '주간 레이드', 1]],
   },
   guildwars2: {
     alias: '길드워 guild wars 2 gw2', auto: true, every: 3 * 60_000, name: '길드워2', steam: '1284210', mark: 'GW2', load: guildWars2, reset: { offset: 0, hour: 0, weekday: 1, weekHour: 7, weekMinute: 30 }, needsKey: true, keyLabel: 'ArenaNet API 키',
