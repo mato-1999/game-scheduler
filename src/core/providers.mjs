@@ -1,11 +1,10 @@
 // 게임별 API 연결. 각 load는 할 일 목록을 돌려준다.
 //
-// 항목: { id, title, kind, group?, note?, start?, end?, link?, progress?: [현재, 목표], tracked?, done?, once? }
-//  - kind: daily | weekly | event | schedule(오늘 열리는 콘텐츠)
+// 항목: { id, title, kind, group?, note?, start?, end?, link?, progress?: [현재, 목표], tracked?, done? }
+//  - kind: daily | weekly | event
 //  - tracked: 게임이 완료 여부를 알려 준다. 없으면 사람이 직접 체크한다.
-//  - once: 초기화 때마다 id가 바뀌어, 체크를 id로만 기억하면 되는 항목.
 import { readCustom } from './custom.mjs'
-import { lastReset, nextReset, toTime } from './time.mjs'
+import { toTime } from './time.mjs'
 
 const KST = 540
 const enc = encodeURIComponent
@@ -70,68 +69,6 @@ async function maple({ get, key, config }) {
       if (e.status !== 400) throw e
       items.push({ id: `${name}/none`, title: `${name}: 스케줄러 기록이 없어요. 게임에 접속하면 나타나요`, kind: 'daily', group: name, info: true })
     }
-  }
-  return items
-}
-
-export function vaultItems(vault, kind, end) {
-  return list(vault.objectives).map((o) => {
-    const full = o.progress_current >= o.progress_complete
-    return {
-      id: `${kind}/${o.id}`, title: o.title, kind, tracked: true, done: Boolean(o.claimed), end,
-      progress: [Math.min(o.progress_current, o.progress_complete), o.progress_complete],
-      note: full && !o.claimed ? '보상을 받을 수 있어요' : o.track,
-    }
-  })
-}
-
-async function guildWars2({ get, key, now, reset }) {
-  const url = (p) => `https://api.guildwars2.com/v2/${p}`
-  const headers = { authorization: `Bearer ${key}` }
-  const account = await get(url('account'), headers)
-  const seen = toTime(account.last_modified) ?? now
-  const items = []
-  // 초기화 뒤 접속하기 전에는 지난 목표가 그대로 내려온다. 지난 완료를 오늘 것으로 보이지 않게 한다.
-  for (const [kind, label] of [['daily', '오늘'], ['weekly', '이번 주']]) {
-    if (seen < lastReset(reset, kind, now)) items.push({ id: `${kind}/login`, title: `게임에 접속하면 ${label} 목표가 나타나요`, kind, info: true })
-    else items.push(...vaultItems(await get(url(`account/wizardsvault/${kind}`), headers), kind, null))
-  }
-  const season = await get(url('wizardsvault'), {})
-  items.push(...vaultItems(await get(url('account/wizardsvault/special'), headers), 'event', toTime(season.end)))
-  return items
-}
-
-const mode = (m) => m?.missionType ?? m?.type
-export function warframeItems(s) {
-  const time = (v) => toTime(v)
-  const items = []
-  if (s.sortie?.id) {
-    items.push({
-      id: `sortie/${s.sortie.id}`, title: `출격: ${s.sortie.boss}`, kind: 'daily', once: true, end: time(s.sortie.expiry),
-      note: list(s.sortie.variants).map(mode).filter(Boolean).join(' → '),
-    })
-  }
-  if (s.archonHunt?.id) {
-    items.push({
-      id: `archon/${s.archonHunt.id}`, title: `집정관 사냥: ${s.archonHunt.boss}`, kind: 'weekly', once: true, end: time(s.archonHunt.expiry),
-      note: list(s.archonHunt.missions).map(mode).filter(Boolean).join(' → '),
-    })
-  }
-  for (const c of list(s.nightwave?.activeChallenges)) {
-    items.push({
-      id: `nightwave/${c.id}`, title: c.desc ? `${c.title}: ${c.desc}` : c.title, kind: c.isDaily ? 'daily' : 'weekly', once: true,
-      end: time(c.expiry), note: `나이트웨이브 +${Number(c.reputation).toLocaleString('ko-KR')}`,
-    })
-  }
-  const trader = s.voidTrader
-  if (trader?.activation) {
-    items.push({
-      id: `trader/${trader.activation}`, title: trader.character ?? '보이드 상인', kind: 'event', note: trader.location,
-      start: time(trader.activation), end: time(trader.expiry),
-    })
-  }
-  for (const e of list(s.events)) {
-    items.push({ id: `event/${e.id}`, title: e.description || e.tooltip || '이벤트', kind: 'event', note: e.node, start: time(e.activation), end: time(e.expiry) })
   }
   return items
 }
@@ -287,6 +224,12 @@ export const PRESETS = {
     about: '아직 출시 전이에요(2027년 1월 15일 예정). 일일 할 일은 출시된 뒤 직접 적거나 업데이트로 추가돼요.',
     terms: { head: '도시 생활 플래너', daily: '오늘 할 일', weekly: '이번 주 할 일', event: '소식' }, tasks: [],
   },
+  nte: {
+    alias: 'nte neverness to everness 네버니스 투 에버니스', name: '이환', mark: 'NTE', featured: true, store: '6754593077', steam: '4508340', load: steam(4508340), every: HOUR, reset: { offset: KST, hour: 5, weekday: 1 }, gives: '스팀 공식 소식과 이벤트 기간',
+    about: '스팀 공식 소식을 가져와요. 초기화는 매일 오전 5시, 주간은 월요일 오전 5시예요.',
+    terms: { head: '이상 의뢰 접수판', daily: '오늘의 의뢰', weekly: '이번 주 의뢰', event: '공지와 이벤트' },
+    tasks: [['daily', '일일 활약도 100', 1], ['daily', '본성 픽셀 소모', 1], ['daily', '별미 카페 폰즈 수령과 재고 보충', 1], ['daily', '시즌 패스 임무', 0], ['weekly', '주간 보스 3회', 1], ['weekly', '도시 활력제 소모', 1], ['weekly', '우편함 이상 의뢰', 1], ['weekly', '에비스 경매장', 0], ['weekly', '자택에서 몽몽솜 받기', 0]],
+  },
   azurpromilia: {
     store: '6754899430', alias: '아프로 아주르프로밀리아 azur promilia', name: '아주르 프로밀리아', mark: 'AP', featured: true, load: null, reset: { offset: KST, hour: 5, weekday: 1 }, gives: '일일·주간 숙제 목록',
     about: '이벤트를 알려 주는 공개 API가 아직 없어요. 숙제 목록은 바로 쓸 수 있고, 이벤트는 공식 페이지를 보고 종료일과 함께 적어 두면 돼요.',
@@ -310,15 +253,6 @@ export const PRESETS = {
     keyUrl: 'https://openapi.nexon.com/', gives: '이벤트, 일일·주간 콘텐츠와 보스의 완료 여부',
     about: '게임 안 스케줄러에 등록한 콘텐츠를 가져와요. 완료하면 자동으로 체크돼요.', credit: 'Data based on NEXON Open API',
     fields: [{ id: 'characters', label: '캐릭터 이름', hint: '여러 명은 쉼표로 구분해요. 비우면 레벨이 가장 높은 캐릭터를 써요.' }], tasks: [],
-  },
-  guildwars2: {
-    alias: '길드워 guild wars 2 gw2', auto: true, every: 3 * 60_000, name: '길드워2', steam: '1284210', mark: 'GW2', load: guildWars2, reset: { offset: 0, hour: 0, weekday: 1, weekHour: 7, weekMinute: 30 }, needsKey: true, keyLabel: 'ArenaNet API 키',
-    keyUrl: 'https://account.arena.net/applications', gives: '마법사의 금고 목표와 진행도',
-    about: '키를 만들 때 account와 progression 권한을 켜 주세요. 이 API에는 한국어가 없어 목표가 영어로 나와요.', tasks: [],
-  },
-  warframe: {
-    alias: 'warframe', name: '워프레임', mark: 'WF', steam: '230410', load: async ({ get }) => warframeItems(await get('https://api.warframestat.us/pc/?language=ko', {})),
-    reset: { offset: 0, hour: 0, weekday: 1 }, gives: '출격, 집정관 사냥, 나이트웨이브, 이벤트', about: '팬이 운영하는 공개 API를 써요. 완료 여부는 직접 체크해요.', tasks: [],
   },
   steam: {
     name: '스팀 게임', mark: 'ST', added: true, load: (ctx) => steam(ctx.config.app)(ctx), every: HOUR, reset: OWN_RESET, gives: '스팀 공식 소식',

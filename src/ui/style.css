@@ -59,7 +59,7 @@ h4 { font-size: 12px; color: var(--dim); padding: 6px 0 3px; }
 .when { flex: none; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .when.soon { color: var(--warn, #c00000); font-weight: 700; }
 .done .title { text-decoration: line-through; color: var(--dim); }
-.upcoming, .past { opacity: .75; }
+.upcoming { opacity: .75; }
 .mini { border: 0; padding: 2px 5px; color: var(--dim); font-size: 12px; }
 .drop { opacity: .4; } .row:hover .drop, .drop:focus-visible { opacity: 1; }
 .dot { width: 18px; flex: none; text-align: center; } .dot::before { content: '·'; font-weight: 900; }

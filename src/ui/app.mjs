@@ -47,10 +47,9 @@ const day = (t) => new Date(t).toLocaleDateString('ko-KR', { month: 'numeric', d
 
 function when(r) {
   const now = Date.now()
-  if (r.times) return r.next ? { text: clock(r.next), title: r.times.map(clock).join(', ') } : { text: '오늘 끝' }
   if (r.upcoming) return { text: `${r.start - now < DAY ? span(r.start - now) : `${Math.ceil((r.start - now) / DAY)}일`} 뒤 시작`, title: new Date(r.start).toLocaleString('ko-KR') }
   if (r.progress && !r.done) return { text: `${r.progress[0].toLocaleString()} / ${r.progress[1].toLocaleString()}` }
-  if (r.kind === 'event' || r.once) {
+  if (r.kind === 'event') {
     if (r.end) return { text: `${span(r.end - now)} 남음`, title: `${new Date(r.end).toLocaleString('ko-KR')}까지`, soon: r.end - now < 2 * DAY && !r.done }
     if (r.posted) return { text: day(r.posted) }
   }
@@ -61,13 +60,13 @@ function when(r) {
 function row(g, r) {
   const w = when(r)
   const words = h('span', { class: 'words' }, h('span', { class: 'title' }, r.title), r.note && h('span', { class: 'note' }, r.note))
-  const cls = ['row', r.done && 'done', r.upcoming && 'upcoming', r.info && 'info', r.next === null && 'past'].filter(Boolean).join(' ')
+  const cls = ['row', r.done && 'done', r.upcoming && 'upcoming', r.info && 'info'].filter(Boolean).join(' ')
   const side = [
     w && h('span', { class: w.soon ? 'when soon' : 'when', title: w.title }, w.text),
     r.link && h('button', { class: 'mini', title: '자세히 보기', 'aria-label': `${r.title} 자세히 보기`, onclick: () => run(api.open(r.link)) }, '↗'),
     r.own && h('button', { class: 'mini drop', title: '목록에서 빼기', 'aria-label': `${r.title} 빼기`, onclick: () => run(api.removeTask(g.id, r.id.slice(4))) }, '✕'),
   ]
-  if (r.info || r.upcoming || r.times) return h('li', { class: cls }, h('span', { class: 'dot', 'aria-hidden': 'true' }), words, side)
+  if (r.info || r.upcoming) return h('li', { class: cls }, h('span', { class: 'dot', 'aria-hidden': 'true' }), words, side)
   const box = h('input', {
     type: 'checkbox', checked: r.done, disabled: Boolean(r.tracked), 'data-focus': `${g.id}/${r.key}`,
     onchange: (e) => run(api.check(g.id, r.key, e.target.checked)),
@@ -75,13 +74,13 @@ function row(g, r) {
   return h('li', { class: r.tracked ? `${cls} auto` : cls }, h('label', { title: r.tracked ? '플레이어 정보에서 확인해 저절로 체크돼요' : undefined }, box, h('span', { class: 'box', 'aria-hidden': 'true' }), words), side)
 }
 
-const LABEL = { daily: '일일', weekly: '주간', schedule: '오늘 열리는 콘텐츠', event: '이벤트' }
+const LABEL = { daily: '일일', weekly: '주간', event: '이벤트' }
 function sections(g, short) {
   const terms = preset(g.preset).terms
   const out = []
-  for (const kind of ['daily', 'weekly', 'schedule', 'event']) {
+  for (const kind of ['daily', 'weekly', 'event']) {
     let rows = g.rows.filter((r) => r.kind === kind)
-    if (short) rows = rows.filter((r) => !r.done && !r.upcoming && r.next !== null)
+    if (short) rows = rows.filter((r) => !r.done && !r.upcoming)
     if (!rows.length) continue
     const todo = rows.filter((r) => !r.done)
     const reset = g.resets[kind]

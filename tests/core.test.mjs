@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import { merge, payOf, RATES, readRate, readRecord, summary, wonPerUnit } from '../src/core/gacha.mjs'
 import { hoyoPulls, yostarPulls } from '../src/core/pulls.mjs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { test } from 'node:test'
 import { findLists, readCustom } from '../src/core/custom.mjs'
 import { loadPlayer, READ, signed } from '../src/core/hoyolab.mjs'
-import { arknightsItems, blueArchiveItems, customRequest, findPeriod, hoyoItems, lostArkSchedule, mapleItems, PRESETS, steamItems, vaultItems, warframeItems } from '../src/core/providers.mjs'
+import { arknightsItems, blueArchiveItems, customRequest, findPeriod, hoyoItems, mapleItems, PRESETS, steamItems } from '../src/core/providers.mjs'
 import { build, remaining } from '../src/core/tasks.mjs'
 import { lastReset, nextReset, toTime } from '../src/core/time.mjs'
+import { Store } from '../src/main/store.mjs'
 
 const T = (s) => Date.parse(s)
 const now = T('2026-12-28T06:00:00Z') // 월요일 15:00 KST
@@ -15,12 +19,11 @@ test('게임별 초기화 시각', () => {
   const next = (id, kind, at = now) => new Date(nextReset(PRESETS[id].reset, kind, at)).toISOString()
   assert.equal(next('limbus', 'daily'), '2026-12-28T21:00:00.000Z')
   assert.equal(next('limbus', 'weekly'), '2026-12-30T21:00:00.000Z') // 목요일 06:00 KST
-  assert.equal(next('lostark', 'weekly'), '2026-12-29T21:00:00.000Z') // 수요일 06:00 KST
   assert.equal(next('genshin', 'daily'), '2026-12-28T20:00:00.000Z') // 05:00 KST
   assert.equal(next('genshin', 'weekly', T('2026-12-27T19:59:59Z')), '2026-12-27T20:00:00.000Z')
   assert.equal(next('genshin', 'weekly', T('2026-12-27T20:00:00Z')), '2027-01-03T20:00:00.000Z')
   assert.equal(next('bluearchive', 'daily'), '2026-12-28T19:00:00.000Z') // 04:00 KST
-  assert.equal(next('guildwars2', 'weekly'), '2026-12-28T07:30:00.000Z')
+  assert.equal(next('nte', 'weekly'), '2027-01-03T20:00:00.000Z') // 월요일 05:00 KST
 })
 
 test('시각 읽기', () => {
@@ -69,21 +72,6 @@ test('메이플: 등록한 콘텐츠만, 퀘스트는 상태로 완료 판단', 
     weekly_contents: null, boss_contents: [{ content_name: '스우', difficulty: '하드', cycle: '주간', registration_flag: 'true', complete_flag: 'true' }],
   }, '견본')
   assert.deepEqual(items.map((i) => [i.title, i.kind, i.done]), [['몬스터파크', 'daily', true], ['퀘스트', 'daily', false], ['스우 하드', 'weekly', true]])
-})
-
-test('로스트아크: 오늘(06시 기준) 일정과 골드 섬', () => {
-  const rows = lostArkSchedule([
-    { CategoryName: '모험 섬', ContentsName: '하모니 섬', StartTimes: ['2026-12-28T19:00:00', '2026-12-29T19:00:00'], RewardItems: [{ ItemLevel: 250, Items: [{ Name: '골드', StartTimes: ['2026-12-28T19:00:00'] }] }] },
-    { CategoryName: '모험 섬', ContentsName: '내일 섬', StartTimes: ['2026-12-29T19:00:00'], RewardItems: [] },
-    { CategoryName: '카오스게이트', ContentsName: 'x', StartTimes: ['2026-12-28T11:00:00'], RewardItems: [] },
-  ], PRESETS.lostark.reset, now)
-  assert.deepEqual(rows.map((r) => [r.title, r.note]), [['하모니 섬', '모험 섬 · 골드'], ['카오스게이트', undefined]])
-})
-
-test('길드워2와 워프레임', () => {
-  assert.equal(vaultItems({ objectives: [{ id: 1, title: 'x', track: 'PvE', progress_current: 5, progress_complete: 3, claimed: false }] }, 'daily', null)[0].note, '보상을 받을 수 있어요')
-  assert.equal(warframeItems({ sortie: { id: 'a', boss: 'B', expiry: '2026-12-28T17:00:00.000Z', variants: [{ missionType: '섬멸' }] } })[0].note, '섬멸')
-  assert.deepEqual(warframeItems({}), [])
 })
 
 test('체크는 초기화가 지나면 풀리고, 이벤트 체크는 남는다', () => {
@@ -188,4 +176,12 @@ test('명일방주 헤드헌팅 기록: 같은 시각의 10회도 하나씩 센�
   assert.equal((await yostarPulls({ get, known: new Set(pulls.map((p) => p.id)), pause: 0 })).pulls.length, 5)
   assert.ok(paged < 5)
   await assert.rejects(yostarPulls({ get: async () => ({ code: 401 }), known: new Set() }), /다시 연결해/)
+})
+
+test('없어진 게임은 할 일과 기록을 지닌 채 직접 추가한 게임으로 바뀐다', () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'gs-')), 'a.json')
+  writeFileSync(file, JSON.stringify({ games: [{ id: '1', preset: 'lostark', name: '로스트아크', config: {}, secret: 'x', items: [{ id: 'e', title: 'e', kind: 'event' }], tasks: [{ id: 't', title: '숙제', kind: 'daily' }], checks: {} }, { id: '2', preset: 'genshin', name: '원신', config: {} }] }))
+  const [gone, kept] = new Store(file, null).data.games
+  assert.deepEqual([gone.preset, gone.secret, gone.items.length, build(gone, now).map((r) => r.title)], ['manual', undefined, 0, ['숙제']])
+  assert.equal(kept.preset, 'genshin')
 })

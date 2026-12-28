@@ -26,14 +26,14 @@ const run = async (code) => {
 const shot = async (name) => writeFileSync(path.join(dir, `smoke-${name}.png`), Buffer.from((await send('Page.captureScreenshot')).result.data, 'base64'))
 
 for (let i = 0; i < 40 && !await run('return Boolean(document.querySelector(".tile"))'); i++) await sleep(250)
-const online = ['limbus', 'zenless', 'bluearchive', 'genshin', 'ananta', 'arknights', 'starrail', 'warframe']
+const online = ['limbus', 'zenless', 'bluearchive', 'genshin', 'ananta', 'arknights', 'starrail', 'nte']
 await run(`
   const { presets } = await api.state()
   for (const id of ${JSON.stringify([...online, 'azurpromilia'])}) {
     const tasks = presets.find((p) => p.id === id).tasks.filter((t) => t[2]).map(([kind, title, , task]) => ({ kind, title, task }))
     await api.add({ preset: id, name: '', key: '', config: {}, tasks })
   }
-  await api.add({ preset: 'lostark', name: '', key: 'not-a-real-key', config: {}, tasks: [] })`)
+  await api.add({ preset: 'maplestory', name: '', key: 'not-a-real-key', config: {}, tasks: [] })`)
 let state
 for (let i = 0; i < 180; i++) {
   state = await run('return await api.state()')
@@ -47,8 +47,8 @@ for (const g of state.games) {
   for (const r of rows.slice(0, 6)) console.log(`   [${r.kind}] ${r.title}${r.end ? ` ~ ${new Date(r.end).toISOString()}` : ''}`)
   if (online.includes(g.preset) && (g.error || !g.fetchedAt)) problems.push(`${g.name}: ${g.error || '받지 못함'}`)
 }
-const fake = state.games.find((g) => g.preset === 'lostark')
-if (!fake.hasKey || !fake.error) problems.push('로스트아크: 틀린 키가 저장되지 않았거나 오류를 알리지 않았다')
+const fake = state.games.find((g) => g.preset === 'maplestory')
+if (!fake.hasKey || !fake.error) problems.push('메이플스토리: 틀린 키가 저장되지 않았거나 오류를 알리지 않았다')
 const found = await run('return await api.search("Stardew Valley")').catch((e) => { problems.push(`검색: ${e.message}`); return [] })
 console.log('검색:', found.map((f) => f.name).join(', '))
 if (!found.length) problems.push('검색 결과가 없다')
