@@ -1,7 +1,15 @@
 // 설정과 체크 기록을 사용자 폴더의 파일 하나에 보관한다. API 키는 운영체제 기능으로 암호화해 넣는다.
 import fs from 'node:fs'
+import { PRESETS } from '../core/providers.mjs'
 
-const EMPTY = { games: [], prefs: { pinned: false, remindAt: '', autoStart: false } }
+const EMPTY = { games: [], away: [], prefs: { pinned: false, remindAt: '', autoStart: false } }
+
+/** 이제 다루지 않는 게임(0.1.0의 로스트아크, 길드워2, 워프레임)은 적어 둔 할 일을 살려 직접 추가한 게임으로 바꾼다. */
+const known = (g) => {
+  if (Object.hasOwn(PRESETS, g.preset)) return g
+  const { secret, error, ...rest } = g
+  return { ...rest, preset: 'manual', config: { resetAt: '05:00' }, items: [] }
+}
 
 export class Store {
   constructor(file, crypto) {
@@ -12,7 +20,7 @@ export class Store {
     try { text = fs.readFileSync(file, 'utf8') } catch { return }
     try {
       const d = JSON.parse(text)
-      this.data = { games: Array.isArray(d.games) ? d.games : [], prefs: { ...EMPTY.prefs, ...d.prefs } }
+      this.data = { games: (Array.isArray(d.games) ? d.games : []).map(known), away: (Array.isArray(d.away) ? d.away : []).map(known), prefs: { ...EMPTY.prefs, ...d.prefs } }
     } catch {
       // 망가진 파일은 덮어쓰지 않고 옆에 남겨 둔다.
       fs.renameSync(file, `${file}.broken-${Date.now()}`)

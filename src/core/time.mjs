@@ -4,16 +4,14 @@ const DAY = 86_400_000
 
 /**
  * 초기화 규칙.
- * @typedef {{offset: number, hour: number, minute?: number, weekday: number, weekHour?: number, weekMinute?: number}} Reset
+ * @typedef {{offset: number, hour: number, minute?: number, weekday: number}} Reset
  * offset은 UTC에서 몇 분 앞서는지, weekday는 주간 초기화 요일(0=일)이다.
  */
 
 /** 가장 최근의 초기화 시각. */
 export function lastReset(reset, kind, now) {
   const weekly = kind === 'weekly'
-  const h = weekly ? reset.weekHour ?? reset.hour : reset.hour
-  const m = weekly ? reset.weekMinute ?? reset.minute ?? 0 : reset.minute ?? 0
-  const shift = reset.offset * MIN - (h * 60 + m) * MIN
+  const shift = (reset.offset - reset.hour * 60 - (reset.minute ?? 0)) * MIN
   let day = Math.floor((now + shift) / DAY)
   // 1970-01-01은 목요일(4)이다.
   if (weekly) day -= (((day + 4) % 7) - reset.weekday + 7) % 7
@@ -22,7 +20,7 @@ export function lastReset(reset, kind, now) {
 
 export const nextReset = (reset, kind, now) => lastReset(reset, kind, now) + (kind === 'weekly' ? 7 : 1) * DAY
 
-/** 시간대가 적히지 않은 시각(로스트아크)은 주어진 시차로 읽는다. 초 단위 숫자도 받는다. */
+/** 시간대가 적히지 않은 시각은 주어진 시차로 읽는다. 초 단위 숫자도 받는다. */
 export function toTime(value, offset = 0) {
   if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null
   const number = typeof value === 'number' ? value : /^\d{10}(\d{3})?$/.test(String(value)) ? Number(value) : null

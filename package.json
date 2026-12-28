@@ -1,6 +1,6 @@
 {
   "name": "game-scheduler",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "여러 게임의 API에서 이벤트와 일일·주간 할 일을 모아 보여 주는 팝업",
   "private": true,
   "type": "module",
