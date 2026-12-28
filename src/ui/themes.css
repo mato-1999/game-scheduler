@@ -1,0 +1,55 @@
+/* 게임마다 다른 분위기. 게임의 로고·그림·글꼴은 쓰지 않고 색과 모양, 배치만으로 만든다. */
+
+/* 림버스 컴퍼니: 검은 업무 장부, 금색 괘선, 번호가 붙은 항목 */
+[data-theme=limbus] { --bg: #14100e; --panel: #1f1815; --ink: #f0e4cf; --dim: #b19f84; --line: #8d6a34; --soft: #45341f; --accent: #d9a441; --on: #14100e; --warn: #ff7a63; }
+.game[data-theme=limbus] .hero { border-bottom: 3px double var(--line); background: linear-gradient(90deg, #5e1414, #14100e 75%); }
+[data-theme=limbus] .kind h3 { color: var(--accent); letter-spacing: .06em; border-bottom: 1px solid var(--line); }
+[data-theme=limbus] .kind ul { counter-reset: n; } [data-theme=limbus] .kind .row { border-top: 0; border-bottom: 1px solid var(--soft); counter-increment: n; }
+[data-theme=limbus] .kind .row::before { content: counter(n, upper-roman); width: 24px; text-align: right; font: 12px Georgia, serif; color: #cf5444; }
+
+/* 젠레스 존 제로: 검은 바탕, 형광 연두, 두꺼운 알약, 기울어진 글씨 */
+[data-theme=zenless] { --bg: #0c0c0c; --panel: #232323; --ink: #fff; --dim: #b4b4b4; --line: #565656; --soft: #333; --accent: #d4f500; --on: #0c0c0c; --r: 18px; --cr: 50%; --warn: #ff8a5c; }
+.game[data-theme=zenless] .hero { background: repeating-linear-gradient(-55deg, #1d1d1d 0 9px, #0c0c0c 9px 18px); border-bottom: 5px solid var(--accent); }
+[data-theme=zenless] :is(h2, .big, .strip b, .mark) { font-style: italic; font-weight: 900; }
+[data-theme=zenless] .kind h3 span { background: var(--accent); color: var(--on); padding: 1px 12px 1px 8px; font-weight: 900; font-style: italic; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+[data-theme=zenless] .kind ul { display: grid; gap: 5px; } [data-theme=zenless] .kind .row { border: 0; border-radius: 19px; background: var(--panel); padding: 5px 12px; }
+
+/* 블루 아카이브: 밝은 하늘색, 둥근 두 칸 타일, 비스듬한 제목 띠 */
+[data-theme=bluearchive] { --bg: #eef7fd; --panel: #fff; --ink: #1f3a57; --dim: #54708b; --line: #a9d3ee; --soft: #d3e9f7; --accent: #0a7cc4; --on: #fff; --r: 12px; --cr: 50%; }
+.game[data-theme=bluearchive] .hero { background: linear-gradient(115deg, #fff 58%, #bfe6fb 58% 80%, #8fd3f6 80%); }
+[data-theme=bluearchive] .kind h3 span { padding-left: 9px; border-left: 4px solid #f2cf3b; }
+[data-theme=bluearchive] .kind ul { display: grid; gap: 6px; } .game[data-theme=bluearchive]:not(.short) .daily ul { grid-template-columns: 1fr 1fr; }
+[data-theme=bluearchive] .kind .row { border: 1px solid var(--soft); border-radius: 12px; background: var(--panel); }
+[data-theme=bluearchive] .box { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--line); width: 16px; height: 16px; margin: 2px; }
+
+/* 원신: 양피지와 남색, 금색 마름모 */
+[data-theme=genshin] { --bg: #f4ecdc; --panel: #fbf6ea; --ink: #3b4354; --dim: #6d6554; --line: #c9ae7a; --soft: #e0d2b4; --accent: #8c682c; --on: #fff; --r: 20px; }
+.game[data-theme=genshin] .hero { --ink: #f3e6c8; --dim: #cdbf9f; --accent: #e3c481; --bg: #36405a; --soft: #56607a; background: #36405a; color: var(--ink); box-shadow: inset 0 0 0 5px #36405a, inset 0 0 0 6px #b99a5f; padding: 22px 20px 18px; }
+[data-theme=genshin] .kind h3 span::before { content: '◆ '; color: #b98e45; font-size: 10px; }
+[data-theme=genshin] .kind .row { background: var(--panel); border: 1px solid var(--soft); margin-bottom: 5px; border-radius: 4px; box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px #efe4cb; padding: 6px 10px; }
+[data-theme=genshin] .box { rotate: 45deg; width: 15px; height: 15px; margin: 2px; } [data-theme=genshin] .box::after { rotate: -45deg; font-size: 11px; }
+
+/* 무한대: 해 질 녘 도시, 휴대폰 위젯 같은 큰 카드 */
+[data-theme=ananta] { --bg: #171a35; --panel: #262b52; --ink: #fff; --dim: #b9bedf; --line: #5960a0; --soft: #363c6b; --accent: #ff9566; --on: #171a35; --r: 16px; --cr: 6px; --warn: #ff9c9c; }
+.game[data-theme=ananta] .hero { margin: 0; padding: 26px 18px; background: linear-gradient(160deg, #3a2f78, #b3486f 65%, #e87a4d); --dim: #fff; --bg: #171a35; }
+.game[data-theme=ananta] .hero .big { font-size: 44px; }
+[data-theme=ananta] .kind .row { border: 0; background: var(--panel); border-radius: 14px; padding: 9px 13px; margin-bottom: 6px; }
+
+/* 아주르 프로밀리아: 새벽 하늘빛, 별자리 선으로 이어진 목록 */
+[data-theme=azurpromilia] { --bg: #f1f3ff; --panel: #fff; --ink: #2d3264; --dim: #61679a; --line: #aeb6ea; --soft: #d9ddf8; --accent: #5560c4; --on: #fff; --r: 14px; --cr: 50%; }
+.game[data-theme=azurpromilia] .hero { background: radial-gradient(circle at 82% 20%, #fff 0 1.5px, transparent 2.5px), radial-gradient(circle at 60% 72%, #fff 0 1px, transparent 2px), radial-gradient(circle at 93% 66%, #fff 0 1.5px, transparent 2.5px), linear-gradient(120deg, #c9f0ea, #cdd3fb 55%, #e9cff3); }
+[data-theme=azurpromilia] .kind h3 span::before { content: '✦ '; }
+[data-theme=azurpromilia] .kind .row { border: 0; position: relative; }
+[data-theme=azurpromilia] .kind .row + .row::before { content: ''; position: absolute; left: 16px; top: -10px; height: 20px; border-left: 1.5px dashed var(--line); }
+[data-theme=azurpromilia] .kind .box { position: relative; } [data-theme=azurpromilia] .kind ul { background: var(--panel); border-radius: 14px; padding: 4px; }
+
+/* 명일방주: 회색 산업 단말기, 잘린 모서리, 번호가 붙은 두 칸 */
+[data-theme=arknights] { --bg: #23262a; --panel: #31353b; --ink: #f4f4f4; --dim: #b0b6bd; --line: #6d747c; --soft: #444a51; --accent: #35b8f0; --on: #101214; --warn: #ffa04d; }
+.game[data-theme=arknights] .hero { background: linear-gradient(90deg, #15171a 62%, transparent), repeating-linear-gradient(90deg, #6d747c 0 1px, transparent 1px 5px, #6d747c 5px 8px, transparent 8px 11px); border-left: 6px solid var(--accent); }
+[data-theme=arknights] .kind h3 { border-bottom: 2px solid var(--ink); margin-bottom: 6px; }
+[data-theme=arknights] .kind ul { display: grid; gap: 5px; counter-reset: n; } .game[data-theme=arknights]:not(.short) .daily ul { grid-template-columns: 1fr 1fr; }
+[data-theme=arknights] .kind .row { border: 0; background: var(--panel); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); counter-increment: n; padding-right: 14px; }
+[data-theme=arknights] .kind .row::before { content: counter(n, decimal-leading-zero); font: 700 11px Consolas, monospace; color: var(--accent); }
+
+/* 그 밖의 게임은 바탕을 그대로 두고 색만 바꾼다. */
+[data-theme=starrail] { --accent: #4b3f9e; } [data-theme=maplestory] { --accent: #c2570c; } [data-theme=lostark] { --accent: #8a6420; } [data-theme=guildwars2] { --accent: #b3221b; } [data-theme=warframe] { --accent: #1f6f78; }
