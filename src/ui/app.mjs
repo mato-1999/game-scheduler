@@ -1,3 +1,5 @@
+import { addDays, agenda, calendar } from './agenda.mjs'
+
 const api = window.api
 const $ = (id) => document.getElementById(id)
 const main = $('main')
@@ -28,7 +30,7 @@ function toast(message) {
   toastTimer = setTimeout(() => { $('toast').hidden = true }, 5000)
 }
 const run = (p) => p.catch((e) => toast(e.message))
-const go = (next) => { page = next; draw(); main.scrollTop = 0; main.focus() }
+const go = (next) => { $('toast').hidden = true; page = next; draw(); main.scrollTop = 0; main.focus() }
 const markOf = (g) => (preset(g.preset).added ? [...g.name][0] : preset(g.preset).mark)
 /** 게임 아이콘. 아직 받지 못했으면 글자로 보여 준다. */
 const mark = (g, letters = g.mark) => (g.icon ? h('img', { class: 'mark', src: g.icon, alt: '' }) : h('span', { class: 'mark', 'aria-hidden': 'true' }, letters))
@@ -57,21 +59,22 @@ function when(r) {
 }
 
 // ── 할 일 ───────────────────────────────────────────────
-function row(g, r) {
+/** tag: 여러 게임이 섞인 목록에서 앞에 붙이는 게임 아이콘. */
+function row(g, r, tag) {
   const w = when(r)
-  const words = h('span', { class: 'words' }, h('span', { class: 'title' }, r.title), r.note && h('span', { class: 'note' }, r.note))
+  const words = h('span', { class: 'words' }, h('span', { class: 'title' }, r.title), (r.note || tag) && h('span', { class: 'note' }, [tag && g.name, r.note].filter(Boolean).join(' · ')))
   const cls = ['row', r.done && 'done', r.upcoming && 'upcoming', r.info && 'info'].filter(Boolean).join(' ')
   const side = [
     w && h('span', { class: w.soon ? 'when soon' : 'when', title: w.title }, w.text),
     r.link && h('button', { class: 'mini', title: '자세히 보기', 'aria-label': `${r.title} 자세히 보기`, onclick: () => run(api.open(r.link)) }, '↗'),
-    r.own && h('button', { class: 'mini drop', title: '목록에서 빼기', 'aria-label': `${r.title} 빼기`, onclick: () => run(api.removeTask(g.id, r.id.slice(4))) }, '✕'),
+    r.own && !tag && h('button', { class: 'mini drop', title: '목록에서 빼기', 'aria-label': `${r.title} 빼기`, onclick: () => run(api.removeTask(g.id, r.id.slice(4))) }, '✕'),
   ]
-  if (r.info || r.upcoming) return h('li', { class: cls }, h('span', { class: 'dot', 'aria-hidden': 'true' }), words, side)
+  if (r.info || r.upcoming) return h('li', { class: cls }, tag, h('span', { class: 'dot', 'aria-hidden': 'true' }), words, side)
   const box = h('input', {
     type: 'checkbox', checked: r.done, disabled: Boolean(r.tracked), 'data-focus': `${g.id}/${r.key}`,
     onchange: (e) => run(api.check(g.id, r.key, e.target.checked)),
   })
-  return h('li', { class: r.tracked ? `${cls} auto` : cls }, h('label', { title: r.tracked ? '플레이어 정보에서 확인해 저절로 체크돼요' : undefined }, box, h('span', { class: 'box', 'aria-hidden': 'true' }), words), side)
+  return h('li', { class: r.tracked ? `${cls} auto` : cls }, tag, h('label', { title: r.tracked ? '플레이어 정보에서 확인해 저절로 체크돼요' : undefined }, box, h('span', { class: 'box', 'aria-hidden': 'true' }), words), side)
 }
 
 const LABEL = { daily: '일일', weekly: '주간', event: '이벤트' }
@@ -151,7 +154,56 @@ function drawGame(g) {
       h('span', {}, [g.fetchedAt && `${clock(g.fetchedAt)}에 확인`, p.credit].filter(Boolean).join(' · ')))))
 }
 
+// ── 전체 일정 ───────────────────────────────────────────
+const VIEWS = { due: ['마감 순', drawDue], calendar: ['달력', drawCalendar], games: ['게임별', drawGames] }
 function drawAll() {
+  const view = Object.hasOwn(VIEWS, state.prefs.view) ? state.prefs.view : 'due'
+  main.append(h('div', { class: 'tabs' }, Object.entries(VIEWS).map(([id, [name]]) =>
+    h('button', { 'aria-current': id === view ? 'page' : undefined, 'data-focus': `view-${id}`, onclick: () => run(api.prefs({ view: id })) }, name))))
+  if (view !== 'games') {
+    main.append(...state.games.filter((g) => g.error || g.liveError).map((g) => h('p', { class: 'error', role: 'alert' }, `${g.name}: ${g.error || g.liveError}`, h('button', { onclick: () => go({ name: 'game', id: g.id }) }, '열기'))))
+  }
+  VIEWS[view][1]()
+}
+
+const badge = (g) => h('button', { class: 'badge', 'data-theme': g.preset, title: g.name, 'aria-label': `${g.name} 열기`, onclick: () => go({ name: 'game', id: g.id }) }, mark(g, markOf(g)))
+
+function drawDue() {
+  const groups = agenda(state.games, Date.now())
+  main.append(...groups.map((s) => h('section', { class: `kind due ${s.id}` },
+    h('h3', {}, h('span', {}, s.name), h('small', {}, `${s.rows.length}개`)), h('ul', {}, s.rows.map((x) => row(x.game, x.row, badge(x.game)))))))
+  if (!groups.length) main.append(h('p', { class: 'hint' }, state.games.some((g) => g.loading) ? '불러오는 중이에요…' : '모두 끝냈어요'))
+}
+
+const DAYS = 14
+function drawCalendar() {
+  const now = Date.now()
+  const from = addDays(now, page.shift ?? 0)
+  const { dates, end, at, bars } = calendar(state.games, from, DAYS)
+  const move = (n, label, name) => h('button', { 'aria-label': name, 'data-focus': `move-${n}`, onclick: () => { page.shift = n ? (page.shift ?? 0) + n : 0; draw() } }, label)
+  const pct = (x) => `${(x * 100).toFixed(2)}%`
+  const place = (el, left, right) => { el.style.left = pct(left); if (right !== undefined) el.style.width = pct(right - left); return el }
+  const today = now >= dates[0] && now < end
+  const line = () => today && place(h('i', { class: 'now', 'aria-hidden': 'true' }), at(now))
+  const undated = state.games.reduce((n, g) => n + g.rows.filter((r) => r.kind === 'event' && !r.end).length, 0)
+  main.append(h('section', { class: 'calendar' },
+    h('header', {}, move(-7, '‹', '앞 주'), h('b', {}, `${day(dates[0])} ~ ${day(dates.at(-1))}`), move(7, '›', '다음 주'), h('button', { disabled: !page.shift, 'data-focus': 'move-0', onclick: () => { page.shift = 0; draw() } }, '오늘')),
+    h('div', { class: 'days', 'aria-hidden': 'true' }, dates.map((d) => {
+      const x = new Date(d)
+      return h('span', { class: ['', 'sun', 'sat'][x.getDay() === 0 ? 1 : x.getDay() === 6 ? 2 : 0] }, h('small', {}, '일월화수목금토'[x.getDay()]), String(x.getDate()))
+    })),
+    h('ul', {}, bars.map((b) => {
+      const { row: r, game: g } = b
+      const time = `${r.start ? `${day(r.start)} ~ ` : ''}${day(r.end)} ${clock(r.end)}`
+      return h('li', { class: r.done ? 'done' : undefined, 'data-theme': g.preset }, badge(g),
+        h('div', { class: 'words' }, h('span', { class: 'title' }, r.title), h('span', { class: 'note' }, `${g.name} · ${time}${r.upcoming ? '' : ` · ${span(r.end - now)} 남음`}`)),
+        h('div', { class: 'track' }, place(h('span', { class: ['bar', b.before && 'before', b.after && 'after', r.upcoming && 'soon'].filter(Boolean).join(' ') }), b.left, b.right), line()))
+    }))))
+  if (!bars.length) main.append(h('p', { class: 'hint' }, '이 기간에 잡힌 이벤트가 없어요.'))
+  if (undated) main.append(h('p', { class: 'hint' }, `기간이 적히지 않은 소식 ${undated}개는 “마감 순”에 있어요. 날짜를 아는 이벤트는 게임 화면에서 종료일과 함께 추가할 수 있어요.`))
+}
+
+function drawGames() {
   for (const g of state.games) {
     const rows = sections(g, true)
     main.append(h('article', { class: 'game short', 'data-theme': g.preset },
@@ -282,35 +334,36 @@ function drawSpend() {
 // ── 가이드 ──────────────────────────────────────────────
 const field = (label, input, hint) => h('label', { class: 'field' }, h('span', {}, label), input, hint && h('small', {}, hint))
 
+/** 아이콘을 누르면 추가하고, 다시 누르면 뺀다. */
 function drawGuide() {
-  const have = new Set(state.games.map((g) => g.preset))
-  const picked = page.picked ??= new Set()
-  const tile = (p) => {
-    const added = have.has(p.id)
-    return h('button', {
-      class: 'tile', 'data-theme': p.id, 'aria-pressed': String(picked.has(p.id)), disabled: added, 'data-focus': `tile-${p.id}`,
-      onclick: () => { if (picked.has(p.id)) picked.delete(p.id); else picked.add(p.id); draw() },
-    }, mark(p), h('b', {}, p.name), h('small', {}, added ? '추가됨' : p.gives), (p.player || p.auto || p.account) && h('em', {}, [(p.player || p.auto) && '자동 체크', p.account && '뽑기 기록'].filter(Boolean).join(' · ')))
-  }
   const flat = (t) => t.toLowerCase().replace(/[\s:·]/g, '')
-  const list = state.presets.filter((p) => !p.added)
   const box = h('input', { type: 'search', placeholder: '게임 이름으로 찾기 (예: 젠존제, 블아)', 'aria-label': '게임 검색', value: page.term ?? '', 'data-focus': 'search' })
   const results = h('div', { class: 'results' })
-  const add = (p, name, config) => go({ name: 'setup', queue: [...list.filter((x) => picked.has(x.id)).map((x) => ({ id: x.id })), { id: p, name, config }], at: 0 })
+  const tile = (t) => h('button', {
+    class: 'tile', 'aria-pressed': String(Boolean(t.on)), title: t.about, 'data-focus': `tile-${t.key}`,
+    onclick: () => run(api.toggle(t.want).then((now) => {
+      if (now === 'key') { go({ name: 'setup', id: t.want.preset }); return }
+      toast(now === 'on' ? `${t.name} 추가했어요.` : `${t.name} 뺐어요. 다시 누르면 기록까지 그대로 돌아와요.`)
+      draw()
+    })),
+  }, h('span', { class: 'face', 'data-theme': t.preset }, mark(t, t.mark)), h('b', {}, t.name), t.auto && h('small', {}, t.auto))
+  const auto = (p) => (p.player || p.auto ? '자동 체크' : p.account ? '뽑기 기록' : '')
   const show = () => {
     const term = page.term ?? ''
     const q = flat(term)
-    const hit = list.filter((p) => !q || flat(`${p.name}|${p.alias}`).includes(q))
-    const more = q ? hit : hit.filter((p) => p.featured)
-    const rest = q ? [] : hit.filter((p) => !p.featured)
+    const on = new Set(state.games.map((g) => g.preset))
+    const hits = (name) => !q || flat(name).includes(q)
+    const known = state.presets.filter((p) => !p.added && hits(`${p.name}|${p.alias}`)).map((p) => ({ ...p, key: p.id, preset: p.id, on: on.has(p.id), want: { preset: p.id }, auto: auto(p) }))
+    // 직접 추가했거나 스팀에서 찾은 게임. 뺀 것도 다시 누를 수 있게 남겨 둔다.
+    const own = [...state.games.map((g) => ({ ...g, on: true })), ...state.away].filter((g) => preset(g.preset).added && hits(g.name)).map((g) => ({ ...g, key: g.id, mark: markOf(g), want: { id: g.id } }))
+    const have = new Set(own.map((g) => g.config.app))
+    const found = q && page.found?.term === term ? page.found : null
+    const steam = (found?.list ?? []).filter((f) => !have.has(f.app)).map((f) => ({ key: `steam-${f.app}`, preset: 'steam', name: f.name, mark: [...f.name][0], want: { preset: 'steam', app: f.app, name: f.name } }))
     results.replaceChildren(...[
-      more.length ? h('div', { class: 'tiles' }, more.map(tile)) : null,
-      rest.length ? h('h3', {}, '다른 게임') : null, rest.length ? h('div', { class: 'tiles' }, rest.map(tile)) : null,
+      h('div', { class: 'tiles' }, [...known, ...own].map(tile)),
       q ? h('h3', {}, '스팀에서 찾은 게임') : null,
-      q ? h('div', { class: 'steam', 'aria-live': 'polite' }, page.found?.term === term
-        ? (page.found.error ? h('p', { class: 'hint' }, page.found.error) : page.found.list.length ? page.found.list.map((f) => h('button', { class: 'wide', disabled: f.added, onclick: () => add('steam', f.name, { app: f.app }) }, h('b', {}, f.name), h('span', {}, f.added ? '추가됨' : '추가'))) : h('p', { class: 'hint' }, '스팀에는 없어요.'))
-        : h('p', { class: 'hint' }, '찾는 중이에요…')) : null,
-      q ? h('button', { class: 'wide', onclick: () => add('manual', term.trim(), {}) }, h('b', {}, `“${term.trim()}” 직접 추가`), h('span', {}, '할 일을 직접 적기')) : null,
+      q ? h('div', { 'aria-live': 'polite' }, steam.length ? h('div', { class: 'tiles' }, steam.map(tile)) : h('p', { class: 'hint' }, !found ? '찾는 중이에요…' : found.error || '더 찾은 게임이 없어요.')) : null,
+      q ? h('button', { class: 'wide', onclick: () => run(api.toggle({ preset: 'manual', name: term.trim() }).then(() => { toast(`${term.trim()} 추가했어요.`); page.term = ''; draw() })) }, h('b', {}, `“${term.trim()}” 직접 추가`), h('span', {}, '할 일을 직접 적기')) : null,
     ].filter(Boolean))
   }
   box.addEventListener('input', () => {
@@ -328,55 +381,25 @@ function drawGuide() {
     }, 400)
   })
   show()
-  main.append(h('div', { class: 'form' },
-    h('h2', {}, '어떤 게임을 하고 있나요?'),
-    h('p', { class: 'hint' }, '여러 개를 고를 수 있어요. 고른 게임마다 할 일을 한 번씩 확인하면 끝나요.'),
-    box, results,
-    h('button', { class: 'wide', onclick: () => go({ name: 'custom' }) }, h('b', {}, 'API 직접 입력'), h('span', {}, '주소와 키로 연결')),
-    h('div', { class: 'actions sticky' },
-      state.games.length ? h('button', { onclick: () => go({ name: 'all' }) }, '취소') : null,
-      h('button', { class: 'primary', disabled: !picked.size, onclick: () => go({ name: 'setup', queue: list.filter((p) => picked.has(p.id)).map((p) => ({ id: p.id })), at: 0 }) },
-        picked.size ? `${picked.size}개 게임 설정하기` : '게임을 골라 주세요'))))
+  main.append(h('div', { class: 'form guide' },
+    h('h2', {}, '게임 추가'), h('p', { class: 'hint' }, '아이콘을 누르면 추가되고, 다시 누르면 빠져요.'), box, results,
+    h('button', { class: 'wide', onclick: () => go({ name: 'custom' }) }, h('b', {}, 'API 직접 입력'), h('span', {}, '주소와 키로 연결'))))
 }
 
+/** 키가 있어야 하는 게임. */
 function drawSetup() {
-  const want = page.queue[page.at]
-  const p = preset(want.id)
-  const name = want.name ?? p.name
-  const reset = p.added && h('input', { type: 'time', value: '05:00' })
-  const link = p.account && h('input', { type: 'checkbox' })
-  const boxes = p.tasks.map(([kind, title, on, task]) => ({ kind, title, task, input: h('input', { type: 'checkbox', checked: Boolean(on) }) }))
-  const key = p.needsKey && h('input', { type: 'password', autocomplete: 'off', required: true })
+  const p = preset(page.id)
+  const key = h('input', { type: 'password', autocomplete: 'off', required: true })
   const extra = p.fields.map((f) => [f, h('input', { maxlength: '300' })])
-  const last = page.at === page.queue.length - 1
-  const next = async () => {
-    const config = { ...want.config, ...(reset ? { resetAt: reset.value } : {}), ...Object.fromEntries(extra.map(([f, i]) => [f.id, i.value])) }
-    const id = await api.add({ preset: p.id, name, key: key ? key.value : '', config, tasks: boxes.filter((b) => b.input.checked).map(({ kind, title, task }) => ({ kind, title, task })) })
-    advance()
-    if (link && link.checked) run(api.link(id))
-  }
-  const advance = () => go(last ? { name: 'all' } : { ...page, at: page.at + 1 })
-  const group = (kind) => {
-    const items = boxes.filter((b) => b.kind === kind)
-    return items.length ? h('fieldset', {}, h('legend', {}, p.terms[kind] ?? LABEL[kind]), items.map((b) => h('label', { class: 'pick' }, b.input, h('span', { class: 'box', 'aria-hidden': 'true' }), h('span', {}, b.title)))) : null
-  }
-  main.append(h('form', { class: 'game setup', 'data-theme': p.id, onsubmit: (e) => {
-    e.preventDefault()
-    e.submitter.disabled = true
-    next().catch((x) => { toast(x.message); e.submitter.disabled = false })
-  } },
-    h('header', { class: 'hero' }, mark(p), h('div', {}, h('p', { class: 'over' }, `${page.at + 1} / ${page.queue.length}`), h('h2', {}, name))),
-    h('p', { class: 'hint' }, p.about),
-    p.needsKey && h('fieldset', {}, h('legend', {}, '키 준비'),
-      h('ol', {}, h('li', {}, '아래 버튼으로 공식 사이트를 열고 로그인해요.'), h('li', {}, '키를 만든 뒤 복사해요.'), h('li', {}, '여기에 붙여 넣어요. 키는 이 컴퓨터에 암호화해 저장돼요.')),
-      h('button', { type: 'button', onclick: () => run(api.open(p.keyUrl)) }, '키 만드는 곳 열기 ↗'), field(p.keyLabel, key)),
-    extra.map(([f, i]) => field(f.label, i, f.hint)),
-    link && h('fieldset', {}, h('legend', {}, '플레이어 정보'), h('label', { class: 'pick' }, link, h('span', { class: 'box', 'aria-hidden': 'true' }), h('span', {}, `${SITE[p.account]} 계정을 연결해 ${p.player ? '저절로 체크하고 뽑기 기록 받기' : '뽑기 기록 받기'}`)),
-      h('p', { class: 'hint' }, '공식 사이트 창에서 직접 로그인해요. 비공식 연결 방식이라 이용 약관과 맞지 않을 수 있어요. 나중에 연결해도 돼요.')),
-    reset && field('매일 초기화 시각', reset, '이 시각이 지나면 체크가 풀려요. 주간은 월요일 기준이에요.'),
-    boxes.length ? h('p', { class: 'ask' }, '챙길 일을 골라 주세요. 나중에 바꿀 수 있어요.') : null,
-    group('daily'), group('weekly'),
-    h('div', { class: 'actions sticky' }, h('button', { type: 'button', onclick: advance }, '건너뛰기'), h('button', { class: 'primary' }, last ? '시작하기' : '다음 게임'))))
+  main.append(h('form', { class: 'form', onsubmit: submit(async () => {
+    const id = await api.add({ preset: p.id, key: key.value, config: Object.fromEntries(extra.map(([f, i]) => [f.id, i.value])) })
+    go({ name: 'game', id })
+  }) },
+  h('h2', {}, `${p.name} 연결`), h('p', { class: 'hint' }, p.about),
+  h('ol', {}, h('li', {}, '아래 버튼으로 공식 사이트를 열고 로그인해요.'), h('li', {}, '키를 만든 뒤 복사해요.'), h('li', {}, '여기에 붙여 넣어요. 키는 이 컴퓨터에 암호화해 저장돼요.')),
+  h('button', { type: 'button', onclick: () => run(api.open(p.keyUrl)) }, '키 만드는 곳 열기 ↗'), field(p.keyLabel, key),
+  extra.map(([f, i]) => field(f.label, i, f.hint)),
+  h('div', { class: 'actions sticky' }, h('button', { type: 'button', onclick: () => go({ name: 'guide' }) }, '뒤로'), h('button', { class: 'primary' }, '추가'))))
 }
 
 // ── API 직접 입력과 게임 설정 ────────────────────────────
@@ -455,11 +478,16 @@ function drawEdit(g) {
     c ? c.nodes : key && [field(p.keyLabel, key), h('button', { type: 'button', onclick: () => run(api.open(p.keyUrl)) }, '키 만드는 곳 열기 ↗')],
     extra.map(([f, i]) => field(f.label, i, f.hint)),
     reset && field('매일 초기화 시각', reset),
+    p.tasks.length ? h('fieldset', {}, h('legend', {}, '챙길 일'), p.tasks.map(([kind, title, , task]) => h('label', { class: 'pick' },
+      h('input', { type: 'checkbox', checked: g.tasks.some((t) => t.title === title && t.kind === kind), onchange: (e) => {
+        const t = state.games.find((x) => x.id === g.id)?.tasks.find((x) => x.title === title && x.kind === kind)
+        run(e.target.checked ? api.task(g.id, { kind, title, task }) : t ? api.removeTask(g.id, t.id) : Promise.resolve())
+      } }), h('span', { class: 'box', 'aria-hidden': 'true' }), h('span', {}, title, h('small', {}, ` ${LABEL[kind]}`))))) : null,
     h('div', { class: 'cols' }, h('button', { type: 'button', onclick: () => run(api.move(g.id, -1)) }, '순서 위로'), h('button', { type: 'button', onclick: () => run(api.move(g.id, 1)) }, '순서 아래로')),
     h('button', { type: 'button', class: 'danger', onclick: (e) => {
-      if (!sure) { sure = true; e.target.textContent = '체크와 가챠 기록, 키도 지워져요. 한 번 더 누르면 지워요'; return }
+      if (!sure) { sure = true; e.target.textContent = '체크와 가챠 기록, 키까지 지우고 되돌릴 수 없어요. 한 번 더 누르면 지워요'; return }
       run(api.remove(g.id).then(() => go({ name: 'all' })))
-    } }, '이 게임 지우기'),
+    } }, '기록까지 완전히 지우기'),
     h('div', { class: 'actions sticky' }, h('button', { type: 'button', onclick: back }, '취소'), h('button', { class: 'primary' }, '저장'))))
 }
 
@@ -476,10 +504,11 @@ function drawPrefs() {
 function drawRail() {
   const tab = (label, name, id, extra = {}) => h('button', { 'aria-current': (page.name === name || (page.name === 'gacha' && name === 'game')) && page.id === id ? 'page' : undefined, onclick: () => go({ name, id }), 'data-focus': `rail-${name}-${id ?? ''}`, ...extra }, label)
   $('rail').replaceChildren(
-    tab('전체', 'all'),
+    tab('＋', 'guide', undefined, { class: 'plus', title: '게임 추가와 제거', 'aria-label': '게임 추가와 제거' }),
+    state.games.length ? tab('일정', 'all') : '',
     ...state.games.map((g) => tab([mark(g, markOf(g)), g.left ? h('i', {}, String(g.left)) : null], 'game', g.id,
       { 'data-theme': g.preset, title: g.name, 'aria-label': `${g.name}, ${g.left}개 남음` })),
-    h('span', { class: 'gap' }), state.games.length ? tab('지출', 'spend') : '', tab('추가', 'guide', undefined, { title: '게임 추가', 'aria-label': '게임 추가' }), tab('설정', 'prefs'))
+    h('span', { class: 'gap' }), state.games.length ? tab('지출', 'spend') : '', tab('설정', 'prefs'))
 }
 
 function draw() {

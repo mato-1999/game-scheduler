@@ -6,6 +6,6 @@ const call = (name) => async (...args) => {
   return r.value
 }
 contextBridge.exposeInMainWorld('api', {
-  ...Object.fromEntries(['state', 'add', 'save', 'remove', 'move', 'check', 'task', 'removeTask', 'refresh', 'preview', 'prefs', 'open', 'hide', 'link', 'unlink', 'record', 'price', 'removeRecord', 'rate', 'search'].map((n) => [n, call(n)])),
+  ...Object.fromEntries(['state', 'add', 'toggle', 'save', 'remove', 'move', 'check', 'task', 'removeTask', 'refresh', 'preview', 'prefs', 'open', 'hide', 'link', 'unlink', 'record', 'price', 'removeRecord', 'rate', 'search'].map((n) => [n, call(n)])),
   onState: (f) => { ipcRenderer.on('state', (_, s) => f(s)) },
 })

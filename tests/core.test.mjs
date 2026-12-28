@@ -10,6 +10,7 @@ import { loadPlayer, READ, signed } from '../src/core/hoyolab.mjs'
 import { arknightsItems, blueArchiveItems, customRequest, findPeriod, hoyoItems, mapleItems, PRESETS, steamItems } from '../src/core/providers.mjs'
 import { build, remaining } from '../src/core/tasks.mjs'
 import { lastReset, nextReset, toTime } from '../src/core/time.mjs'
+import { agenda, calendar } from '../src/ui/agenda.mjs'
 import { Store } from '../src/main/store.mjs'
 
 const T = (s) => Date.parse(s)
@@ -184,4 +185,16 @@ test('없어진 게임은 할 일과 기록을 지닌 채 직접 추가한 게�
   const [gone, kept] = new Store(file, null).data.games
   assert.deepEqual([gone.preset, gone.secret, gone.items.length, build(gone, now).map((r) => r.title)], ['manual', undefined, 0, ['숙제']])
   assert.equal(kept.preset, 'genshin')
+})
+
+test('여러 게임의 일정을 하나로 합친다', () => {
+  const DAY = 86_400_000
+  const a = { name: 'a', rows: [{ title: '일일', kind: 'daily', end: now + 1.2 * DAY }, { title: '소식', kind: 'event', end: null, posted: 1 }, { title: '먼 이벤트', kind: 'event', start: now - DAY, end: now + 30 * DAY }, { title: '끝낸 일', kind: 'daily', done: true, end: now + DAY }] }
+  const b = { name: 'b', rows: [{ title: '곧 끝', kind: 'event', end: now + 3600_000 }, { title: '주간', kind: 'weekly', end: now + 3 * DAY }, { title: '예정', kind: 'event', upcoming: true, start: now + 5 * DAY, end: now + 6 * DAY }] }
+  assert.deepEqual(agenda([a, b], now).map((g) => [g.id, g.rows.map((x) => x.row.title)]), [['today', ['곧 끝', '일일']], ['week', ['주간']], ['later', ['먼 이벤트']], ['open', ['소식']]])
+  const c = calendar([a, b], now, 14)
+  assert.deepEqual(c.bars.map((x) => [x.row.title, x.before, x.after]), [['곧 끝', true, false], ['예정', false, false], ['먼 이벤트', true, true]])
+  assert.ok(c.bars.every((x) => x.left >= 0 && x.right <= 1 && x.left < x.right))
+  assert.equal(c.dates.length, 14)
+  assert.deepEqual(calendar([a, b], now + 60 * DAY, 14).bars, [])
 })

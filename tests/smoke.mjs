@@ -60,7 +60,7 @@ for (let i = 0; i < 60; i++) {
   await sleep(500)
 }
 for (const p of state.presets) if (!p.icon && !lettered.includes(p.id)) problems.push(`${p.name}: 아이콘을 받지 못했다`)
-await run('document.querySelector("#rail button").click()')
+await run('document.querySelector("[data-focus=rail-all-]").click()')
 await sleep(500)
 const broken = await run('return [...document.querySelectorAll("img.mark")].filter((i) => !i.naturalWidth).length')
 console.log('아이콘:', state.presets.filter((p) => p.icon).map((p) => p.name).join(', '))
@@ -71,9 +71,16 @@ await run(`await api.record('${zzz}', { kind: 'pull', date: '2026-12-01', value:
 const spent = (await run('return await api.state()')).games.find((g) => g.id === zzz).gacha.total
 console.log('환산:', JSON.stringify(spent))
 if (spent.paid !== 119000 || spent.count !== 10 || spent.worth !== 23564) problems.push('환산 결과가 다르다')
-await run('document.querySelector("#rail button").click()')
+await run('document.querySelector("[data-focus=rail-all-]").click()')
 await sleep(500)
 await shot('all')
+await run('await api.prefs({ view: "calendar" })')
+await sleep(300)
+const bars = await run('return document.querySelectorAll(".bar").length')
+console.log('달력에 놓인 이벤트:', bars)
+if (!bars) problems.push('달력이 비어 있다')
+await shot('calendar')
+await run('await api.prefs({ view: "due" })')
 for (const id of ['limbus', 'zenless', 'bluearchive', 'genshin', 'arknights']) {
   await run(`document.querySelector('#rail [data-theme=${id}]').click()`)
   await sleep(300)
@@ -82,6 +89,13 @@ for (const id of ['limbus', 'zenless', 'bluearchive', 'genshin', 'arknights']) {
 await run("document.querySelector('#rail [data-theme=zenless]').click(); document.querySelectorAll('.tabs button')[1].click()")
 await sleep(300)
 await shot('gacha')
+// ＋ 화면에서 아이콘을 눌러 빼고, 다시 눌러 기록까지 되돌린다.
+await run('document.querySelector("#rail .plus").click()')
+await sleep(300)
+await shot('guide')
+const press = async () => { await run('document.querySelector("[data-focus=tile-zenless]").click()'); await sleep(500); return (await run('return await api.state()')).games.find((g) => g.preset === 'zenless') }
+if (await press()) problems.push('다시 눌러도 게임이 빠지지 않았다')
+if ((await press())?.gacha.total.count !== 10) problems.push('다시 넣은 게임의 기록이 돌아오지 않았다')
 await run('for (const g of (await api.state()).games) await api.remove(g.id)')
 if ((await run('return await api.state()')).games.length) problems.push('게임이 지워지지 않았다')
 ws.close()

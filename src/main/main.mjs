@@ -188,9 +188,9 @@ function refresh(force) {
 // ── 화면에 보낼 내용 ─────────────────────────────────────
 function view() {
   const now = Date.now()
-  const { games, prefs } = store.data
+  const { games, away, prefs } = store.data
   return {
-    now, prefs, canAutoStart: process.platform === 'win32' && app.isPackaged,
+    now, prefs, away: away.map((g) => ({ id: g.id, preset: g.preset, name: g.name, config: { app: g.config.app }, icon: icons.url(g.preset, g.config.app) })), canAutoStart: process.platform === 'win32' && app.isPackaged,
     presets: Object.entries(PRESETS).map(([id, p]) => ({
       id, name: p.name, mark: p.mark, featured: Boolean(p.featured), gives: p.gives, about: p.about, terms: p.terms ?? {}, page: p.page ?? '', alias: p.alias ?? '', player: Boolean(p.player), account: p.account ?? '', icon: icons.url(id), auto: Boolean(p.auto), added: Boolean(p.added),
       needsKey: Boolean(p.needsKey), keyLabel: p.keyLabel ?? '', keyUrl: p.keyUrl ?? '', credit: p.credit ?? '', fields: p.fields ?? [], tasks: p.tasks, online: Boolean(p.load),
@@ -199,6 +199,7 @@ function view() {
       const rows = build(g, now)
       return {
         id: g.id, preset: g.preset, name: g.name, icon: icons.url(g.preset, g.config.app), config: g.config, hasKey: Boolean(g.secret), error: g.error ?? '', loading: ['', 'live/', 'pulls/'].some((k) => busy.has(k + g.id)), linked: Boolean(g.linked), player: g.live?.player ?? '', liveAt: g.live?.at ?? 0, liveError: g.live?.error ?? '', fetchedAt: g.fetchedAt ?? 0,
+        tasks: (g.tasks ?? []).map(({ id, title, kind }) => ({ id, title, kind })),
         gacha: { ...summary(g, now), loading: busy.has(`pulls/${g.id}`), syncedAt: g.gacha?.syncedAt ?? 0, error: (g.linked && g.gacha?.error) || '' },
         rows, left: remaining(rows), resets: { daily: nextReset(resetOf(g), 'daily', now), weekly: nextReset(resetOf(g), 'weekly', now) },
       }
@@ -294,16 +295,36 @@ function readConfig(preset, c = {}) {
 }
 
 handle('state', view)
-handle('add', ({ preset, name, config, key, tasks }) => {
+/** 같은 게임을 찾는다. 직접 추가한 게임은 id로, 스팀 게임은 스팀 번호로 구별한다. */
+const same = ({ id, preset, app }) => (g) => (id ? g.id === id : g.preset === preset && (preset === 'steam' ? g.config.app === app : !PRESETS[preset].added))
+
+function add({ preset, name, config, key, tasks }) {
   if (!Object.hasOwn(PRESETS, preset)) throw new Error('고를 수 없는 게임이에요.')
-  if (PRESETS[preset].added ? preset === 'steam' && store.data.games.some((g) => g.config.app === config?.app) : store.data.games.some((g) => g.preset === preset)) throw new Error('이미 추가한 게임이에요.')
-  const game = { id: randomUUID(), preset, name: text(name, 40) || PRESETS[preset].name, config: readConfig(preset, config), checks: {}, items: [], tasks: (tasks ?? []).map(readTask) }
+  if (store.data.games.some(same({ preset, app: config?.app }))) throw new Error('이미 추가한 게임이에요.')
+  const game = { id: randomUUID(), preset, name: text(name, 40) || PRESETS[preset].name, config: readConfig(preset, config), checks: {}, items: [], tasks: (tasks ?? PRESETS[preset].tasks.filter((t) => t[2]).map(([kind, title, , task]) => ({ kind, title, task }))).map(readTask) }
   if (text(key, 4000)) game.secret = store.seal(text(key, 4000))
   store.data.games.push(game)
   done()
   void load(game)
   void loadIcons()
   return game.id
+}
+handle('add', add)
+/** 아이콘을 누를 때마다 넣고 뺀다. 뺀 게임은 기록을 지닌 채 away에 두었다가 다시 넣을 때 그대로 되돌린다. */
+handle('toggle', (want) => {
+  const { data } = store
+  const on = data.games.find(same(want))
+  const off = data.away.find(same(want))
+  if (!on && !off) {
+    if (PRESETS[want.preset]?.needsKey) return 'key'
+    add({ preset: want.preset, name: want.name, config: { app: want.app, resetAt: '05:00' } })
+    return 'on'
+  }
+  const [from, to] = on ? [data.games, data.away] : [data.away, data.games]
+  to.push(...from.splice(from.indexOf(on ?? off), 1))
+  done()
+  if (off) void refresh(false)
+  return on ? 'off' : 'on'
 })
 handle('save', (id, { name, config, key }) => {
   const g = store.game(id)
@@ -316,7 +337,12 @@ handle('save', (id, { name, config, key }) => {
   done()
   void load(g)
 })
-handle('remove', (id) => { const gone = store.game(id); gone.linked = false; store.data.games = store.data.games.filter((g) => g !== gone); done() })
+/** 기록과 키까지 완전히 지운다. */
+handle('remove', async (id) => {
+  const gone = store.game(id)
+  store.data.games = store.data.games.filter((g) => g !== gone)
+  await unlink(gone)
+})
 /** 계정을 연결한다. 한 번 로그인하면 추가해 둔 호요버스 게임에 함께 쓰인다. */
 handle('link', async (id) => {
   const game = store.game(id)
@@ -332,13 +358,14 @@ handle('link', async (id) => {
   return true
 })
 /** 받아 둔 뽑기와 결제 기록은 남긴다. */
-handle('unlink', async (id) => {
-  const game = store.game(id)
+async function unlink(game) {
   Object.assign(game, { linked: false, unlinked: true, live: undefined })
   // 쓰는 게임이 없으면 로그인 상태도 지운다.
-  if (!store.data.games.some((g) => g.linked && accountOf(g) === accountOf(game))) await jar(accountOf(game)).clearStorageData()
+  const account = accountOf(game)
+  if (account && ![...store.data.games, ...store.data.away].some((g) => g.linked && accountOf(g) === account)) await jar(account).clearStorageData()
   done()
-})
+}
+handle('unlink', (id) => unlink(store.game(id)))
 handle('record', (id, r) => {
   const gacha = store.game(id).gacha ??= {}
   const x = { id: randomUUID(), ...readRecord(r, Date.now()) }
@@ -366,9 +393,8 @@ handle('rate', (id, rate) => {
 })
 handle('search', async (term) => {
   const found = await searchSteam(text(term, 60), get)
-  const taken = new Set(store.data.games.map((g) => g.config.app))
   const known = new Set(Object.values(PRESETS).map((p) => p.steam).filter(Boolean))
-  return found.filter((f) => !known.has(f.app)).map((f) => ({ ...f, added: taken.has(f.app) }))
+  return found.filter((f) => !known.has(f.app))
 })
 handle('move', (id, by) => {
   const { games } = store.data
@@ -401,6 +427,7 @@ handle('preview', async (config, key, id) => {
 handle('prefs', (p) => {
   const { prefs } = store.data
   if (typeof p.pinned === 'boolean') { prefs.pinned = p.pinned; win.setAlwaysOnTop(p.pinned) }
+  if (['due', 'calendar', 'games'].includes(p.view)) prefs.view = p.view
   if (typeof p.remindAt === 'string') prefs.remindAt = text(p.remindAt, 5)
   if (typeof p.autoStart === 'boolean' && process.platform === 'win32' && app.isPackaged) {
     prefs.autoStart = p.autoStart

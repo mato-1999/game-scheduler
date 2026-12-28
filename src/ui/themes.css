@@ -60,3 +60,5 @@
 /* 그 밖의 게임은 바탕을 그대로 두고 색만 바꾼다. */
 [data-theme=starrail] { --accent: #4b3f9e; } [data-theme=maplestory] { --accent: #c2570c; }
 [data-theme=limbus], [data-theme=zenless], [data-theme=ananta], [data-theme=arknights] { color-scheme: dark; }
+/* 흰 달력 위에서 잘 보이는 막대 색 */
+[data-theme=limbus] { --bar: #b27a1e; } [data-theme=zenless] { --bar: #8fa600; } [data-theme=ananta] { --bar: #e0703c; } [data-theme=arknights] { --bar: #1b8fc2; }
