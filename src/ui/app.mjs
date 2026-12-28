@@ -334,6 +334,34 @@ function drawSpend() {
 // ── 가이드 ──────────────────────────────────────────────
 const field = (label, input, hint) => h('label', { class: 'field' }, h('span', {}, label), input, hint && h('small', {}, hint))
 
+/** 첫 실행. 동의하기 전에는 아무것도 찾지 않는다. */
+function drawWelcome() {
+  main.append(h('div', { class: 'form welcome' },
+    h('h2', {}, 'PC에 설치된 게임을 찾아서 추가해 드릴까요?'),
+    h('p', {}, '설치된 프로그램 목록과 스팀 라이브러리에서 게임 이름만 확인해요. 게임 파일은 열지 않고, 찾은 목록을 밖으로 보내지 않아요.'),
+    h('div', { class: 'actions' },
+      h('button', { onclick: () => run(api.asked().then(() => go({ name: 'guide' }))) }, '직접 고를게요'),
+      h('button', { class: 'primary', onclick: scan }, '찾아서 추가하기'))))
+}
+async function scan(e) {
+  const button = e.currentTarget
+  const label = button.textContent
+  button.disabled = true
+  button.textContent = '찾는 중이에요…'
+  try { go({ name: 'guide', scan: await api.scan() }) } catch {
+    button.disabled = false
+    button.textContent = label
+    toast('설치된 게임을 확인하지 못했어요. 아이콘을 눌러 직접 추가할 수 있어요.')
+  }
+}
+function scanned({ found, added, keyed }) {
+  const text = [
+    added.length ? `${added.join(', ')} ${added.length}개를 추가했어요.` : found ? '새로 추가할 게임이 없어요.' : '지원하는 게임을 찾지 못했어요. 아래에서 직접 골라 주세요.',
+    keyed.length ? `${keyed.join(', ')}도 있어요. 아이콘을 눌러 API 키를 넣으면 추가돼요.` : '',
+  ]
+  return h('p', { class: 'scanned', role: 'status' }, text.filter(Boolean).join(' '))
+}
+
 /** 아이콘을 누르면 추가하고, 다시 누르면 뺀다. */
 function drawGuide() {
   const flat = (t) => t.toLowerCase().replace(/[\s:·]/g, '')
@@ -349,6 +377,7 @@ function drawGuide() {
   }, h('span', { class: 'face', 'data-theme': t.preset }, mark(t, t.mark)), h('b', {}, t.name), t.auto && h('small', {}, t.auto))
   const auto = (p) => (p.player || p.auto ? '자동 체크' : p.account ? '뽑기 기록' : '')
   const show = () => {
+    const focus = results.contains(document.activeElement) && document.activeElement.dataset.focus
     const term = page.term ?? ''
     const q = flat(term)
     const on = new Set(state.games.map((g) => g.preset))
@@ -359,13 +388,17 @@ function drawGuide() {
     const have = new Set(own.map((g) => g.config.app))
     const found = q && page.found?.term === term ? page.found : null
     const steam = (found?.list ?? []).filter((f) => !have.has(f.app)).map((f) => ({ key: `steam-${f.app}`, preset: 'steam', name: f.name, mark: [...f.name][0], want: { preset: 'steam', app: f.app, name: f.name } }))
+    const local = q ? [] : (page.scan?.others ?? []).filter((f) => !have.has(f.app)).map((f) => ({ key: `steam-${f.app}`, preset: 'steam', name: f.name, mark: [...f.name][0], want: { preset: 'steam', app: f.app, name: f.name } }))
     results.replaceChildren(...[
       h('div', { class: 'tiles' }, [...known, ...own].map(tile)),
+      local.length ? h('h3', {}, 'PC에 있는 다른 스팀 프로그램') : null, local.length ? h('div', { class: 'tiles' }, local.map(tile)) : null,
       q ? h('h3', {}, '스팀에서 찾은 게임') : null,
       q ? h('div', { 'aria-live': 'polite' }, steam.length ? h('div', { class: 'tiles' }, steam.map(tile)) : h('p', { class: 'hint' }, !found ? '찾는 중이에요…' : found.error || '더 찾은 게임이 없어요.')) : null,
       q ? h('button', { class: 'wide', onclick: () => run(api.toggle({ preset: 'manual', name: term.trim() }).then(() => { toast(`${term.trim()} 추가했어요.`); page.term = ''; draw() })) }, h('b', {}, `“${term.trim()}” 직접 추가`), h('span', {}, '할 일을 직접 적기')) : null,
     ].filter(Boolean))
+    if (focus) results.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true })
   }
+  page.show = show
   box.addEventListener('input', () => {
     page.term = box.value
     show()
@@ -382,7 +415,8 @@ function drawGuide() {
   })
   show()
   main.append(h('div', { class: 'form guide' },
-    h('h2', {}, '게임 추가'), h('p', { class: 'hint' }, '아이콘을 누르면 추가되고, 다시 누르면 빠져요.'), box, results,
+    h('h2', {}, '게임 추가'), h('p', { class: 'hint' }, '아이콘을 누르면 추가되고, 다시 누르면 빠져요.'), page.scan && scanned(page.scan), box, results,
+    h('button', { class: 'wide', onclick: scan }, 'PC에서 게임 찾기'),
     h('button', { class: 'wide', onclick: () => go({ name: 'custom' }) }, h('b', {}, 'API 직접 입력'), h('span', {}, '주소와 키로 연결'))))
 }
 
@@ -515,11 +549,11 @@ function draw() {
   const focus = document.activeElement?.dataset?.focus
   const typed = document.activeElement?.dataset?.focus === 'add-title' ? document.activeElement.value : ''
   const scroll = main.scrollTop
-  if (!state.games.length && ['all', 'game', 'gacha', 'spend', 'edit'].includes(page.name)) page = { name: 'guide' }
+  if (!state.games.length && ['all', 'game', 'gacha', 'spend', 'edit'].includes(page.name)) page = { name: state.prefs.asked ? 'guide' : 'welcome' }
   const g = page.id && state.games.find((x) => x.id === page.id)
   if (['game', 'gacha', 'edit'].includes(page.name) && !g) page = { name: 'all' }
   main.replaceChildren()
-  ;({ all: drawAll, game: () => drawGame(g), gacha: () => drawGacha(g), spend: drawSpend, guide: drawGuide, setup: drawSetup, custom: drawCustom, edit: () => drawEdit(g), prefs: drawPrefs })[page.name]()
+  ;({ all: drawAll, game: () => drawGame(g), gacha: () => drawGacha(g), spend: drawSpend, welcome: drawWelcome, guide: drawGuide, setup: drawSetup, custom: drawCustom, edit: () => drawEdit(g), prefs: drawPrefs })[page.name]()
   chrome()
   main.scrollTop = scroll
   if (focus) {
@@ -544,7 +578,10 @@ api.onState((s) => {
   // 적는 중인 화면은 새 소식이 와도 다시 그리지 않는다.
   const typing = main.querySelector('.addtask input')?.value || (page.name === 'gacha' && (page.rates || main.contains(document.activeElement?.closest('form'))))
   if (['all', 'game', 'gacha', 'spend'].includes(page.name) && !typing) draw()
-  else chrome()
+  else {
+    chrome()
+    if (page.name === 'guide') page.show?.()
+  }
 })
 state = await api.state()
 draw()

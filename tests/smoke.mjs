@@ -25,7 +25,21 @@ const run = async (code) => {
 }
 const shot = async (name) => writeFileSync(path.join(dir, `smoke-${name}.png`), Buffer.from((await send('Page.captureScreenshot')).result.data, 'base64'))
 
-for (let i = 0; i < 40 && !await run('return Boolean(document.querySelector(".tile"))'); i++) await sleep(250)
+const problems = []
+const until = async (selector) => { for (let i = 0; i < 80; i++) { if (await run(`return Boolean(document.querySelector('${selector}'))`)) return; await sleep(250) } throw new Error(`${selector}가 나타나지 않았다`) }
+// 첫 실행: 묻기 전에는 아무것도 추가하지 않고, 동의하면 찾은 게임을 추가한다.
+await until('.welcome')
+await shot('welcome')
+if ((await run('return await api.state()')).games.length) problems.push('묻기 전에 게임이 추가됐다')
+await run('document.querySelector(".welcome .primary").click()')
+await until('.scanned')
+await sleep(500)
+await shot('scanned')
+const got = (await run('return await api.state()')).games.map((g) => g.preset).sort().join()
+console.log('피시에서 찾은 게임:', got, '/', await run('return document.querySelector(".scanned").textContent'))
+if (got !== 'arknights,genshin,limbus') problems.push(`설치된 게임 찾기: ${got}`)
+if (!await run('return Boolean(document.querySelector("[data-focus=tile-steam-413150]"))')) problems.push('다른 스팀 게임이 보이지 않는다')
+await run('for (const g of (await api.state()).games) await api.remove(g.id)')
 const online = ['limbus', 'zenless', 'bluearchive', 'genshin', 'ananta', 'arknights', 'starrail', 'nte']
 await run(`
   const { presets } = await api.state()
@@ -40,7 +54,6 @@ for (let i = 0; i < 180; i++) {
   if (!state.games.some((g) => g.loading)) break
   await sleep(500)
 }
-const problems = []
 for (const g of state.games) {
   const rows = g.rows.filter((r) => !r.own)
   console.log(`${g.name}: 받은 항목 ${rows.length}개${g.error ? ` · 오류: ${g.error}` : ''}`)

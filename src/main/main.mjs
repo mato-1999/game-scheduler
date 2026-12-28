@@ -11,6 +11,7 @@ import { ApiError, customRequest, PRESETS, searchSteam } from '../core/providers
 import { build, prune, remaining, resetOf } from '../core/tasks.mjs'
 import { lastReset, nextReset } from '../core/time.mjs'
 import { Icons } from './icons.mjs'
+import { findInstalled } from './installed.mjs'
 import { Store } from './store.mjs'
 
 const ORIGIN = 'app://scheduler'
@@ -325,6 +326,19 @@ handle('toggle', (want) => {
   done()
   if (off) void refresh(false)
   return on ? 'off' : 'on'
+})
+/** 첫 실행 때의 물음에 답했다. 다시 묻지 않는다. */
+handle('asked', () => { store.data.prefs.asked = true; done() })
+/** 동의를 받은 뒤 화면이 부른다. 찾은 게임을 추가하고 결과를 알려 준다. 사람이 뺀 게임은 다시 넣지 않는다. */
+handle('scan', async () => {
+  store.data.prefs.asked = true
+  const { presets, others } = await findInstalled()
+  const { games, away } = store.data
+  const fresh = presets.filter((preset) => ![...games, ...away].some(same({ preset })))
+  const [keyed, ready] = [fresh.filter((p) => PRESETS[p].needsKey), fresh.filter((p) => !PRESETS[p].needsKey)]
+  for (const preset of ready) add({ preset })
+  done()
+  return { found: presets.length, added: ready.map((p) => PRESETS[p].name), keyed: keyed.map((p) => PRESETS[p].name), others }
 })
 handle('save', (id, { name, config, key }) => {
   const g = store.game(id)

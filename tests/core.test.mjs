@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { merge, payOf, RATES, readRate, readRecord, summary, wonPerUnit } from '../src/core/gacha.mjs'
 import { hoyoPulls, yostarPulls } from '../src/core/pulls.mjs'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -11,6 +11,7 @@ import { arknightsItems, blueArchiveItems, customRequest, findPeriod, hoyoItems,
 import { build, remaining } from '../src/core/tasks.mjs'
 import { lastReset, nextReset, toTime } from '../src/core/time.mjs'
 import { agenda, calendar } from '../src/ui/agenda.mjs'
+import { presetOf, steamGames } from '../src/main/installed.mjs'
 import { Store } from '../src/main/store.mjs'
 
 const T = (s) => Date.parse(s)
@@ -197,4 +198,17 @@ test('여러 게임의 일정을 하나로 합친다', () => {
   assert.ok(c.bars.every((x) => x.left >= 0 && x.right <= 1 && x.left < x.right))
   assert.equal(c.dates.length, 14)
   assert.deepEqual(calendar([a, b], now + 60 * DAY, 14).bars, [])
+})
+
+test('설치된 게임을 이름과 스팀 라이브러리에서 찾는다', () => {
+  assert.deepEqual(['원신', 'Genshin Impact', 'Honkai: Star Rail', '붕괴: 스타레일', '명일방주', 'Arknights (KR)', '명일방주: 엔드필드', 'Arknights: Endfield', 'NTE: Neverness to Everness', 'Zenless Zone Zero', 'MapleStory Worlds', 'Notepad'].map(presetOf),
+    ['genshin', 'genshin', 'starrail', 'starrail', 'arknights', 'arknights', undefined, undefined, 'nte', 'zenless', undefined, undefined])
+  const dir = mkdtempSync(path.join(tmpdir(), 'gs-'))
+  const [root, more] = ['a', 'b'].map((d) => path.join(dir, d))
+  for (const d of [root, more]) mkdirSync(path.join(d, 'steamapps'), { recursive: true })
+  const q = (v) => v.replaceAll('\\', '\\\\')
+  writeFileSync(path.join(root, 'steamapps', 'libraryfolders.vdf'), `"libraryfolders" { "0" { "path" "${q(root)}" } "1" { "path" "${q(more)}" } "2" { "path" "Z:\\\\gone" } }`)
+  writeFileSync(path.join(root, 'steamapps', 'appmanifest_228980.acf'), '"AppState" { "appid" "228980" "name" "Steamworks Common Redistributables" }')
+  writeFileSync(path.join(more, 'steamapps', 'appmanifest_1973530.acf'), '"AppState" { "appid" "1973530" "name" "Limbus \\"Company\\"" }')
+  assert.deepEqual(steamGames(root), [{ app: '1973530', name: 'Limbus "Company"' }])
 })
